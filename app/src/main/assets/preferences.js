@@ -389,6 +389,12 @@ const labels = new Map(
 نقل مع السجلات|Move with records
 لا توجد مجموعات هنا بعد|No groups here yet
 اضغط مطوّلًا على مجموعة للتحديد أو النقل أو النسخ لسنة جديدة|Hold a group to select, move or copy it to another year
+تصفية الطلاب|Filter students
+كل المجموعات|All groups
+مسح التصفية|Clear filters
+الترمان|Both terms
+عرض الطلاب|Show students
+استرجاع عضويات المجموعات السابقة|Restore previous group memberships
 تجربة دفترينو|Daftarino demo`
     .split('\n')
     .map((x) => x.split('|')),

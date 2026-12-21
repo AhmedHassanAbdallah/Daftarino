@@ -248,9 +248,11 @@ function drawPicks() {
     )
   }
   const open = first.matches('[data-a]') ? first : first.querySelector('.tile,[data-a]')
-  if (single && kind === 'student') add('الملف', () => go(profile, r.id))
+  const inTrash = owner() && stack[stack.length - 1]?.page === archive && rows.length
+  if (inTrash) add('استرجاع', () => restoreSelection(rows), 'primary')
+  else if (single && kind === 'student') add('الملف', () => go(profile, r.id))
   else if (single && open && kind !== 'schoolgrade') add('فتح', () => open.click())
-  if (owner() && rows.length) {
+  if (owner() && rows.length && !inTrash) {
     if (kind === 'group') {
       if (single) add('تعديل', () => groupForm(r))
       add('نقل لسنة أو ترم', () => setGroupPeriod(rows, false))
@@ -360,7 +362,7 @@ function trashItems(rows) {
   const kind = rows[0].t
   const info = {
     student:
-      'سيتم إيقاف عضويات الطالب في كل المجموعات من الغد، مع حفظ الحساب والحضور. الاسترجاع يعيد الملف فقط.',
+      'سيتم إيقاف عضويات الطالب في كل المجموعات من الغد، مع حفظ الحساب والحضور. يمكن استرجاع الملف وعضوياته من السلة.',
     group: 'ستختفي المجموعات وتتوقف مواعيدها المقبلة. ستبقى ملفات الطلاب والحسابات والسجلات محفوظة.',
     lesson: 'سيتم إلغاء المواعيد غير المبدوءة فقط.',
     exam: 'لن يتم حذف امتحان معتمد أو له نتائج.',
@@ -375,8 +377,7 @@ function trashItems(rows) {
       (info[kind] || 'يمكنك الاسترجاع من الأرشيف والسلة.'),
     () => {
       b.require('owner')
-      const out = [],
-        tomorrow = addDays(day(), 1)
+      const out = []
       function cancel(l, reason) {
         check(
           !l.started && !l.closed && !all('attendance', 'l', l.id).length,
@@ -389,12 +390,7 @@ function trashItems(rows) {
         const x = get(old.t, old.id)
         check(x && !x.archived && !x.trash, 'تغيّرت القائمة، أعد التحديد')
         if (kind === 'student') {
-          out.push(
-            { ...x, trash: day() },
-            ...all('member', 's', x.id)
-              .filter((m) => !m.end || m.end > tomorrow)
-              .map((m) => ({ ...m, end: m.start > tomorrow ? m.start : tomorrow })),
-          )
+          out.push(...archivedStudents(x))
         } else if (kind === 'lesson') cancel(x, 'single')
         else {
           if (kind === 'booking')
@@ -430,39 +426,89 @@ function trashItems(rows) {
     'تأكيد الحذف',
   )
 }
+function archivedStudents(s) {
+  const tomorrow = addDays(day(), 1)
+  const original = all('member', 's', s.id).filter((m) => !m.end || m.end > tomorrow)
+  return [
+    {
+      ...s,
+      trash: day(),
+      previousMemberships: original.map((m) => ({ id: m.id, start: m.start, g: m.g, end: m.end || null })),
+    },
+    ...original.map((m) => ({ ...m, end: m.start > tomorrow ? m.start : tomorrow })),
+  ]
+}
+function restoreSelection(items) {
+  b.require('owner')
+  const restoreMembers = items.some((x) => x.previousMemberships?.length)
+  form(
+    'استرجاع',
+    [restoreMembers && ['members', 'استرجاع عضويات المجموعات السابقة', 'check', true]],
+    (v) => {
+      b.require('owner')
+      const rows = []
+      for (const item of items) {
+        const x = get(item.t, item.id)
+        check(x && (x.archived || x.trash), 'تغيّرت القائمة، أعد التحديد')
+        if (x.t === 'student') {
+          if (v.members)
+            for (const saved of x.previousMemberships || []) {
+              const m = get('member', saved.id)
+              const stopped = addDays(x.trash, 1)
+              check(
+                m &&
+                  m.s === x.id &&
+                  m.g === saved.g &&
+                  m.start === saved.start &&
+                  m.end === (m.start > stopped ? m.start : stopped),
+                'تغيرت العضوية، استرجع الملف فقط',
+              )
+              check(!get('group', m.g)?.archived, 'استرجع المجموعة أولًا أو استرجع الملف فقط')
+              rows.push({ ...m, end: saved.end })
+            }
+          const restored = { ...x, trash: null }
+          delete restored.previousMemberships
+          rows.push(restored)
+          continue
+        }
+        if (x.t === 'group' || x.t === 'lesson') {
+          const pending =
+            x.t === 'group' ? all('lesson', 'g', x.id).filter((l) => l.pausedBy === 'group') : [x]
+          if (x.t === 'lesson') check(!get('group', x.g).archived, 'استرجع المجموعة أولًا')
+          for (const l of pending) {
+            const activeLesson = { ...l, pausedBy: null, archived: null, cancel: false }
+            b.schedule(
+              activeLesson,
+              rows.filter((r) => r.t === 'lesson'),
+            )
+            rows.push(activeLesson)
+          }
+        }
+        if (x.t === 'schoolgrade')
+          check(
+            ![...all('schoolgrade'), ...rows].some(
+              (y) => y.t === 'schoolgrade' && norm(y.name) === norm(x.name),
+            ),
+            'يوجد صف بهذا الاسم',
+          )
+        if (x.t !== 'lesson') rows.push({ ...x, archived: null })
+      }
+      b.commit('owner', rows, 'استرجاع من السلة')
+    },
+    'استرجاع',
+    '<p>' + e(items.length + ' • ' + items.slice(0, 4).map(recordName).join('، ')) + '</p>',
+  )
+}
 function archivedItems() {
   return Object.keys(itemTypes)
     .flatMap((t) => b.all(t))
     .filter((x) => x.archived && x.pausedBy !== 'group')
     .map((x) =>
-      tile(
+      recordTile(
+        x,
         recordName(x),
         itemTypes[x.t] + ' • ' + x.archived,
-        () =>
-          confirmDo(
-            'استرجاع',
-            recordName(x),
-            () => {
-              b.require('owner')
-              const restored = { ...x, archived: null }
-              const rows = []
-              if (x.t === 'group' || x.t === 'lesson') {
-                const pending =
-                  x.t === 'group' ? all('lesson', 'g', x.id).filter((l) => l.pausedBy === 'group') : [x]
-                if (x.t === 'lesson') check(!get('group', x.g).archived, 'استرجع المجموعة أولًا')
-                for (const l of pending) {
-                  const activeLesson = { ...l, pausedBy: null, archived: null, cancel: false }
-                  b.schedule(activeLesson, rows)
-                  rows.push(activeLesson)
-                }
-              }
-              if (x.t === 'schoolgrade')
-                check(!all('schoolgrade').some((y) => norm(y.name) === norm(x.name)), 'يوجد صف بهذا الاسم')
-              if (x.t !== 'lesson') rows.push(restored)
-              b.commit('owner', rows, 'استرجاع من السلة')
-            },
-            'استرجاع',
-          ),
+        () => restoreSelection([x]),
         'rotate-ccw',
       ),
     )
@@ -795,6 +841,7 @@ function updateVisits(ask = false) {
   device.visits(JSON.stringify(visits), !!ask)
 }
 function boot(mode = 'main') {
+  rosterScope = {}
   yearFilter = termFilter = ''
   undoBatch = null
   searchData = null
@@ -1641,7 +1688,7 @@ function bindSearch(query, previousLimit) {
     let items = b.search(q.value, arr)
     let other =
       extra && q.value
-        ? groups()
+        ? (Array.isArray(extra) ? extra : groups())
             .filter((g) => norm(groupLabel(g) + ' ' + g.subject).includes(norm(q.value)))
             .map((g) => recordTile(g, groupLabel(g), g.subject, () => go(groupPage, g.id), 'users'))
             .join('')
@@ -1688,15 +1735,108 @@ function bindSearch(query, previousLimit) {
   }
   update()
 }
+let rosterScope = { year: '', term: '', group: '' }
+function matchingGroups(year, term) {
+  return groups().filter(
+    (g) =>
+      (!year || (g.academicYear || 'none') === year) &&
+      (!term || g.semester === term || g.semester === 'both'),
+  )
+}
+function filterStudents() {
+  const { year, term, group } = rosterScope
+  form(
+    'تصفية الطلاب',
+    [
+      ['year', 'السنة الدراسية', [['', 'كل السنوات'], ...schoolYears(), ['none', 'غير مصنّفة']], year],
+      [
+        'term',
+        'الفصل الدراسي',
+        [
+          ['', 'الترمان'],
+          ['first', 'الترم الأول'],
+          ['second', 'الترم الثاني'],
+        ],
+        term,
+      ],
+      ['group', 'المجموعة', [['', 'كل المجموعات'], ...options(groups())], group],
+    ],
+    (v) => {
+      rosterScope = v
+    },
+    'عرض الطلاب',
+  )
+  const y = dlg.querySelector('[name=year]'),
+    t = dlg.querySelector('[name=term]'),
+    g = dlg.querySelector('[name=group]')
+  function sync() {
+    if (y.value === 'none') t.value = ''
+    t.disabled = y.value === 'none'
+    const list = matchingGroups(y.value, t.value)
+    g.innerHTML = opt(
+      [['', 'كل المجموعات'], ...list.map((x) => [x.id, [gradeOf(x), groupLabel(x)].join(' • ')])],
+      g.value,
+    )
+  }
+  y.onchange = t.onchange = sync
+  sync()
+}
 function studentList() {
+  const globalSearch = stack[stack.length - 1]?.page === studentList
+  const { year, term, group } = globalSearch ? {} : rosterScope
+  const scoped = !!(year || term || group)
+  const list = matchingGroups(year, term).filter((g) => !group || g.id === group)
+  const memberships = new Map()
+  for (const g of list)
+    for (const m of all('member', 'g', g.id)) {
+      if (!can('read', g.id, m.s) || m.start === m.end) continue
+      if (!memberships.has(m.s)) memberships.set(m.s, new Set())
+      memberships.get(m.s).add(groupLabel(g))
+    }
+  const people = students().filter((s) => !scoped || memberships.has(s.id))
+  const label = group
+    ? gname(group)
+    : [year === 'none' ? 'غير مصنّفة' : year ? yearLabel(year) : '', termNames[term]]
+        .filter(Boolean)
+        .join(' • ')
+  const filter = globalSearch
+    ? ''
+    : head('الطلاب • ' + people.length, btn('تصفية الطلاب', filterStudents, 'search')) +
+      (scoped
+        ? head(
+            e(label),
+            btn(
+              'مسح التصفية',
+              () => {
+                rosterScope = {}
+                refresh()
+              },
+              'x',
+              'link',
+            ),
+          )
+        : '')
+  const target = group || (scoped ? list[0]?.id : undefined)
+  const row = (s) =>
+    recordTile(
+      s,
+      s.name,
+      [s.code, ...(memberships.get(s.id) || [])].join(' • '),
+      () => go(profile, s.id),
+      'user-round',
+    )
   return (
+    filter +
     (can('roster')
-      ? primary('إضافة طالب', () => studentForm(), 'user-plus') +
+      ? primary('إضافة طالب', () => studentForm(target), 'user-plus') +
         wrap(
-          btn('استيراد', () => importFile(), 'upload'),
-          can('export') ? btn('تصدير', () => exportStudents(), 'download') : '',
+          btn('استيراد', () => importFile(target), 'upload'),
+          can('export')
+            ? btn('تصدير', () => exportStudents(b.search($('#q').value, people)), 'download')
+            : '',
         )
-      : '') + searchList(students(), studentTile, true)
+      : '') +
+    searchList(people, row, scoped ? list : true)
   )
 }
 function studentForm(g, old) {
@@ -3718,7 +3858,7 @@ function exportTable(name, rows, type = 'Excel') {
     saveFile(name + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xlsx(rows))
   else saveFile(name + '.csv', 'text/csv', csv(rows))
 }
-function exportStudents() {
+function exportStudents(people = students()) {
   form(
     'تصدير الكشف',
     [
@@ -3728,16 +3868,16 @@ function exportStudents() {
     (v) =>
       exportTable(
         'الطلاب',
-        [header, ...students().map((s) => [s.name, v.phone ? s.phone : '', s.grade, s.code])],
+        [header, ...people.map((s) => [s.name, v.phone ? s.phone : '', s.grade, s.code])],
         v.type,
       ),
   )
 }
-function importFile() {
+function importFile(target) {
   form(
     'استيراد طلاب',
     [
-      ['g', 'المجموعة', options(groups()), null, true],
+      ['g', 'المجموعة', options(groups()), target, true],
       ['file', 'ملف CSV أو XLSX', 'file', '', true],
     ],
     async (v) => {
@@ -4198,6 +4338,7 @@ function settings(section) {
 }
 function lock() {
   if (!cfg().pin) return toast('عيّن رمز المالك من الإعدادات أولًا')
+  rosterScope = {}
   locked = true
   stack = []
   render()
@@ -5742,26 +5883,25 @@ function recurring() {
 }
 function archiveOne(s) {
   confirmDo('نقل للأرشيف', s.name + ' • يتم إيقاف العضويات من الغد مع حفظ الحساب والسجل السابق', () => {
-    let d = addDays(day(), 1),
-      ms = all('member', 's', s.id).filter((x) => active(x, d))
-    b.commit('owner', [{ ...s, trash: day() }, ...ms.map((x) => ({ ...x, end: d }))], 'أرشفة')
+    b.commit('owner', archivedStudents(s), 'أرشفة')
     back()
   })
 }
 function archive() {
   b.require('owner')
   return (
-    '<h2>الأرشيف والسلة</h2><small>تظل العمليات المعتمدة محفوظة. الاسترجاع يعيد الملف ويمكن تحديد عضوية جديدة من داخله.</small>' +
+    '<h2>الأرشيف والسلة</h2><small>تظل العمليات المعتمدة محفوظة. اضغط مطوّلًا لاسترجاع عدة عناصر من النوع نفسه. يمكن استرجاع العضويات المحفوظة عند حذف الطالب.</small>' +
     archivedItems() +
     all('student')
       .filter((s) => s.trash)
       .map((s) =>
-        tile(
+        recordTile(
+          s,
           s.name,
-          s.trash,
+          s.trash + ' • ' + s.code,
           () =>
             form('ملف مؤرشف', [['action', 'الإجراء', ['استرجاع', 'محو بيانات الاتصال والصور']]], (v) => {
-              if (v.action === 'استرجاع') b.commit('owner', [{ ...s, trash: null }], 'استرجاع')
+              if (v.action === 'استرجاع') return restoreSelection([s])
               else
                 confirmDo(
                   'محو دائم',
@@ -5774,6 +5914,7 @@ function archive() {
                           ...s,
                           photo: null,
                           phone: '',
+                          studentPhone: '',
                           parents: [],
                           address: '',
                           note: '',

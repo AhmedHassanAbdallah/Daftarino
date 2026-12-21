@@ -8,6 +8,8 @@ with sync_playwright() as pw:
  p=browser.new_page(viewport={'width':390,'height':850})
  p.set_default_timeout(5000)
  p.on('pageerror',lambda e:print(e))
+ # Keep the demo lesson away from all tested slots, even around Cairo midnight.
+ p.clock.set_fixed_time(datetime.datetime(2026,12,22,10,0,tzinfo=datetime.timezone.utc))
  p.goto('http://127.0.0.1:4567/')
  def click(t):p.get_by_text(t,exact=True).first.click()
  def fill(key,v):p.fill('dialog [name='+key+']',str(v))
@@ -48,6 +50,9 @@ with sync_playwright() as pw:
  p.locator('[data-row] input').fill('08:15');save()
  assert len(rows())==16
  p.reload();click('جرّب ببيانات تدريبية')
- assert 'مجموعة أ' in p.inner_text('main') and 'الحصص 2' in p.inner_text('.todaySummary')
+ # The additional Tuesday series starts today only on Tuesdays.
+ expected=3 if today.weekday()==1 else 2
+ assert sum(x['date']==str(today) for x in rows())==expected
+ assert 'مجموعة أ' in p.inner_text('main') and f'الحصص {expected}' in p.inner_text('.todaySummary')
  p.screenshot(path=str(out/'today.png'))
  print('PASS three independent series, next-week conflict, boundaries, manual time rejection, daily agenda and reload')

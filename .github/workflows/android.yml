@@ -45,6 +45,7 @@ jobs:
           python tests/menus.py
           python tests/brand.py
           python tests/school.py
+          python tests/filters.py
           python tests/guide.py
       - uses: actions/setup-java@v4
         with:
