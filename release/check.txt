@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=Ahmed Hassan Abdallah, O=Sekretary, C=EG
+Signer #1 certificate SHA-256 digest: e0b1bb61b50cd02cdc138eff15c090bdb6978829a00fb0d44aa1a6a7a88a72b9
+Signer #1 certificate SHA-1 digest: 317671267d04fa6c0eaade78ec15d1e9bdd49401
+Signer #1 certificate MD5 digest: f314441e3f837b4f673e74e30af90a11
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 4096
+Signer #1 public key SHA-256 digest: 4031d7e36d08fcbd490293d6617496c808e46be7b716809347bb31c51109b1f2
+Signer #1 public key SHA-1 digest: 96c27b613c49f6493434d1d614e0fce2b906679f
+Signer #1 public key MD5 digest: c7664be2539541272b986b1388578468

@@ -1,0 +1,503 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Book, uid, money, quote, totals, allowed, addDays } from '../app/src/main/assets/model.js'
+function base(plan = 'باقة', price = 35000) {
+  let b = new Book()
+  b.commit(
+    'owner',
+    [
+      { t: 'settings', id: 'config', currency: 'EGP', tz: 'Africa/Cairo', name: 'أمل' },
+      {
+        t: 'group',
+        id: 'g',
+        capacity: 60,
+        teacher: 'أمل',
+        duration: 60,
+        count: 8,
+        price,
+        plan,
+        bill: [1, 2],
+        room: 'أ',
+      },
+    ],
+    'setup',
+  )
+  return b
+}
+test('offline enrollment, package, charge, receipt, repeated taps and restart', () => {
+  let b = base(),
+    s = b.student('آية', 'g'),
+    d = b.day()
+  b.subscribe(s, 'g', d, addDays(d, 30))
+  let pay = () => b.payment([{ s, g: 'g', value: 35000 }], 'نقد', '', 'R1')
+  pay()
+  pay()
+  let l = b.lesson('g')
+  b.commit('attend', [l], 'start')
+  const mark = (state) => b.mark(l.id, [{ s, state }])
+  mark(1)
+  mark(1)
+  b.commit('attend', [{ ...l, closed: true }], 'close')
+  b = new Book(JSON.parse(JSON.stringify(b.rows())))
+  assert.equal(b.balance(s).units, 7)
+  assert.equal(b.balance(s).debt, 0)
+  assert.equal(b.all('receipt').length, 1)
+  assert.throws(() => mark(2))
+  b.commit('owner', [l], 'reopen')
+  mark(2)
+  assert.equal(b.balance(s).units, 7)
+  mark(4)
+  assert.equal(b.balance(s).units, 8)
+  mark(1)
+  b.mark(l.id, [{ s, state: 1 }], true)
+  assert.equal(b.balance(s).units, 8)
+  assert.throws(() => mark(1))
+})
+test('wallet', () => {
+  let b = base(),
+    s = b.student('س', 'g')
+  const pay = (type, value) => b.payment([{ s, type, value }], 'نقد')
+  pay('إيداع', 100000)
+  for (let fee of [5000, 3000, 2000]) {
+    b.commit('finance', [{ t: 'entry', id: uid(), s, fee }], 'item')
+    pay('محفظة', fee)
+  }
+  assert.equal(b.balance(s).cash, 100000)
+  assert.equal(b.balance(s).wallet, 90000)
+  pay('استرداد محفظة', 10000)
+  assert.equal(b.balance(s).wallet, 80000)
+  assert.equal(b.balance(s).cash, 90000)
+  assert.throws(() => pay('استرداد محفظة', 80001))
+})
+test('siblings and split tender', () => {
+  let b = base(),
+    ss = [40000, 30000].map((fee) => {
+      let s = b.student('أحمد', 'g', { phone: '01001234567' })
+      b.commit('finance', [{ t: 'entry', id: uid(), s, fee }], 'item')
+      return s
+    })
+  assert.equal(b.search('٥٦٧').length, 2)
+  assert.equal(b.search('احمد').length, 2)
+  b.payment(
+    ss.map((s, i) => ({ s, value: i ? 20000 : 30000 })),
+    'نقد',
+  )
+  for (let s of ss) assert.equal(b.balance(s).debt, 10000)
+  assert.equal(b.all('receipt').length, 1)
+})
+test('profit, office settlement', () => {
+  let b = base('بالحصة', 6000),
+    l = b.lesson('g')
+  b.commit('attend', [l], 'new')
+  let a = Array.from({ length: 50 }, (_, i) => ({ s: b.student('s' + i, 'g'), state: 1, value: 6000 }))
+  b.mark(l.id, a)
+  b.payment(a, 'نقد')
+  let total = totals(b.all('entry'))
+  assert.equal(total.cash, 300000)
+  let due = Math.round(total.cash * 0.2)
+  assert.equal(
+    totals([...b.all('entry'), { due, expense: 40000 }, { settled: due, cash: -due }]).profit,
+    200000,
+  )
+})
+test('failure atomicity, date, precision and access', () => {
+  let b = base(),
+    before = b.rows().length
+  b.save = () => {
+    throw Error('disk')
+  }
+  assert.throws(() => b.student('س', 'g'))
+  assert.equal(before, b.rows().length)
+  assert.equal(money('١٢٫٣٤٥', 'KWD'), 12345)
+  assert.throws(() => money('12.345'))
+  assert.equal(addDays('2024-02-29', 1), '2024-03-01')
+  assert.equal(quote({ plan: 'شهري', price: 31000, prorate: true }, {}, '2026-01-16'), 16000)
+  assert.ok(!allowed({ role: 'مساعد' }, 'export'))
+  assert.ok(!allowed({ role: 'ولي أمر', children: ['A'] }, 'read', null, 'B'))
+})
+import { inventory, fulfill, partner } from '../app/src/main/assets/model.js'
+import { parseCSV, previewImport, seal, unseal, csv } from '../app/src/main/assets/files.js'
+test('20 copies, delivery, debt, return', () => {
+  let b = base(),
+    s = b.student('أ', 'g'),
+    product = 'p'
+  b.commit('owner', [{ t: 'product', id: product, initial: 20, cost: 1500, price: 3000 }], 'stock')
+  for (let id of ['1', '2', '3']) fulfill(b, { id, s, product }, id === '1' ? 'تسليم آجل' : 'تسليم ودفع')
+  assert.equal(inventory(b, product), 17)
+  assert.equal(b.balance(s).debt, 3000)
+  fulfill(b, b.get('order', '1'), 'دفع')
+  assert.equal(inventory(b, product), 17)
+  assert.equal(b.balance(s).debt, 0)
+  fulfill(b, b.get('order', '1'), 'رد')
+  assert.equal(inventory(b, product), 18)
+  assert.equal(b.balance(s).profit, 3000)
+  assert.equal(b.balance(s).cash, 6000)
+  assert.throws(() => fulfill(b, b.get('order', '1'), 'رد'))
+})
+test('reservation, history, room conflict and free make-up', () => {
+  let b = base(),
+    g = b.get('group', 'g'),
+    d = b.day(),
+    s = b.student('ن', 'g')
+  b.commit(
+    'owner',
+    [
+      { ...g, id: 'B', teacher: 'آخر', capacity: 1 },
+      { t: 'booking', id: 'hold', g: 'B', status: 'مؤقت', until: d },
+    ],
+    'hold',
+  )
+  assert.throws(() => b.student('طالب', 'B'))
+  let l = b.lesson('g', d, '15:00')
+  b.commit('attend', [l], 'new')
+  assert.throws(() => b.schedule(b.lesson('B', d, '15:30')))
+  let next = b.lesson('B', d, '16:30')
+  b.commit(
+    'owner',
+    [
+      next,
+      { t: 'pass', id: 'pass', origin: l.id, s, until: d, uses: [], max: 1 },
+      { t: 'member', id: 'future', g: 'B', s, start: addDays(d, 1) },
+    ],
+    'pass',
+  )
+  assert.equal(b.members('B', d).length, 0)
+  b.subscribe(s, 'g', d, addDays(d, 10))
+  b.mark(next.id, [{ s, state: 1, makeup: 'pass' }])
+  b.mark(next.id, [{ s, state: 1 }])
+  assert.equal(b.balance(s).units, 8)
+  assert.equal(b.get('pass', 'pass').uses.length, 1)
+})
+test('backup integrity and portable decryption', async () => {
+  let b = base(),
+    s = b.student('م', 'g', { photo: 'data:image/png;base64,aQ==' })
+  b.subscribe(s, 'g', b.day(), addDays(b.day(), 30))
+  b.payment([{ s, g: 'g', value: 1000 }], 'نقد')
+  const rows = JSON.parse(JSON.stringify(b.rows())),
+    bytes = await seal(rows, 'password1')
+  await assert.rejects(unseal(bytes, 'incorrect'))
+  assert.deepEqual(await unseal(bytes, 'password1'), rows)
+  bytes[120] ^= 1
+  await assert.rejects(unseal(bytes, 'password1'))
+})
+test('csv repeated import and leading zero', () => {
+  let rows = parseCSV(
+    new TextDecoder().decode(
+      csv([
+        ['أ', '01012345678'],
+        ['أحمد', '01012345678'],
+        ['=1+1', '01012345678'],
+      ]),
+    ),
+  )
+  let map = { name: 0, phone: 1 }
+  let { accepted } = previewImport(rows, map, [])
+  assert.equal(accepted.length, 3)
+  assert.equal(accepted[0].phone, '01012345678')
+  assert.equal(accepted[2].name, "'=1+1")
+  assert.equal(previewImport(rows, map, accepted).errors.length, 3)
+})
+import { forms, grade, rank } from '../app/src/main/assets/exams.js'
+test('models, key, tie, no implicit zero', () => {
+  let bank = Array.from({ length: 12 }, (_, i) => ({
+    name: String(i),
+    options: ['A', 'B', 'C'],
+    points: 3,
+    key: '2',
+    mix: true,
+  }))
+  let models = forms(bank)
+  for (let qs of Object.values(models)) {
+    assert.ok(qs.every((q) => q.options[+q.key - 1] === 'B'))
+    assert.equal(
+      grade(
+        qs,
+        qs.map((q) => q.key),
+      ).total,
+      36,
+    )
+  }
+  bank[0].key = '3'
+  assert.equal(models.A[0].key, '2')
+  assert.deepEqual(
+    rank([10, 10, 9, null].map((total) => ({ total, status: 'مرصود' }))).map((x) => x.rank),
+    [1, 1, 3],
+  )
+})
+test('renewal and carry are posted once', () => {
+  let b = base(),
+    s = b.student('م', 'g'),
+    d = b.day()
+  b.subscribe(s, 'g', d, d, { carry: true })
+  let l = b.lesson('g')
+  b.commit('attend', [l], 'new')
+  b.mark(l.id, [{ s, state: 1 }])
+  let sub = b.all('sub')[0]
+  b.renew(sub.id)
+  b.renew(sub.id)
+  assert.equal(b.all('sub').length, 2)
+  assert.equal(b.balance(s).units, 15)
+  assert.equal(b.balance(s).debt, 70000)
+  assert.equal(b.remaining(sub), 0)
+  assert.equal(b.remaining(b.all('sub')[1]), 15)
+})
+test('center share is computed with actual partner rule', () => {
+  let b = base(),
+    d = b.day()
+  let ss = Array.from({ length: 50 }, (_, i) => ({ s: b.student('س' + i, 'g'), g: 'g', value: 6000 }))
+  b.payment(ss, 'نقد')
+  assert.equal(partner(b, { g: 'g', base: 'التحصيل', rate: 20 }, d, d), 60000)
+})
+test('partial refunds cannot be applied beyond the original receipt', () => {
+  const b = base(),
+    s = b.student('ع', 'g')
+  b.payment([{ s, g: 'g', value: 10000 }], 'نقد')
+  const original = b.all('entry')[0]
+  const refund = (value) =>
+    b.payment([{ s, g: 'g', value, reverse: original.id, type: 'رد سداد', reason: 'تصحيح' }], 'نقد')
+  refund(4000)
+  assert.equal(b.refundable(original), 6000)
+  assert.throws(() => refund(6001))
+  refund(6000)
+  assert.equal(b.balance(s).cash, 0)
+})
+test('inventory paid by wallet and returned without cash movement', () => {
+  const b = base(),
+    s = b.student('ع', 'g')
+  b.commit('finance', [{ t: 'product', id: 'p', name: 'الجبر', initial: 1, price: 3000, cost: 500 }], 'مخزون')
+  b.payment([{ s, type: 'إيداع', value: 10000 }], 'نقد')
+  fulfill(b, { s, id: 'o', product: 'p' }, 'تسليم من المحفظة')
+  assert.equal(b.balance(s).wallet, 7000)
+  fulfill(b, b.get('order', 'o'), 'رد')
+  assert.equal(b.balance(s).wallet, 10000)
+  assert.equal(b.balance(s).cash, 10000)
+})
+test('one family charge, rounding and renewal, wrong family is rejected atomically', () => {
+  let b = base('عائلي', 10001),
+    d = b.day(),
+    s = b.student('أ', 'g', { family: '12' }),
+    other = b.student('ب', 'g', { family: '12' }),
+    wrong = b.student('ج', 'g', { family: '34' })
+  assert.throws(() => b.subscribe(s, 'g', d, addDays(d, 29), { siblings: [wrong] }))
+  assert.equal(b.all('entry').length, 0)
+  b.subscribe(s, 'g', d, addDays(d, 29), { siblings: [other] })
+  assert.equal(b.balance(s).debt, 5001)
+  assert.equal(b.balance(other).debt, 5000)
+  for (let x of b.all('sub')) b.renew(x.id)
+  assert.equal(totals(b.all('entry')).debt, 20002)
+  assert.equal(b.all('sub').length, 4)
+})
+test('rounding, no early debt, installments only post once, respects debt limit', () => {
+  const b = base(),
+    s = b.student('أ', 'g', { limit: 7000 })
+  b.installments(s, 'g', 10000, '2028-02-01', 3, 14, 'قسط')
+  assert.deepEqual(
+    b.all('installment').map((x) => x.amount),
+    [3334, 3333, 3333],
+  )
+  b.postDue('2028-01-31')
+  assert.equal(b.balance(s).debt, 0)
+  b.postDue('2028-02-15')
+  b.postDue('2028-02-15')
+  assert.equal(b.balance(s).debt, 6667)
+  b.postDue('2028-02-29')
+  assert.equal(b.balance(s).debt, 6667)
+  b.payment([{ s, value: 4000 }], 'نقد')
+  b.postDue('2028-03-01')
+  assert.equal(b.balance(s).debt, 6000)
+  assert.throws(() => b.subscribe(s, 'g', b.day(), addDays(b.day(), 20)))
+})
+test('indexed phone, edit, internal card revocation and role authorization', () => {
+  const b = base(),
+    id = b.student('أسماء', 'g', { phone: '01012121212' }),
+    old = b.get('student', id)
+  b.student('مها', 'g', { phone: '01012121212' })
+  assert.equal(b.search('٠١٠١').length, 2)
+  b.commit('owner', [{ ...old, name: 'لينا', token: uid() }], 'edit')
+  assert.equal(b.search(old.token).length, 0)
+  assert.equal(b.search('اسماء').length, 0)
+  b.user = { id: 'family', role: 'ولي أمر', children: [id] }
+  assert.equal(b.search('1212').length, 1)
+  assert.throws(() => b.commit('read', [{ t: 'entry', id: uid(), s: id, cash: 150 }], 'invalid'))
+  b.user = { id: 'assistant', role: 'مساعد' }
+  assert.throws(() => b.commit('attend', [{ t: 'entry', id: uid(), s: id, cash: 150 }], 'invalid'))
+  assert.throws(() => b.commit('export', [], 'invalid'))
+})
+test('branch balances and general entries do not cross scope, linked families cannot alter the roster', () => {
+  const b = base()
+  b.commit(
+    'owner',
+    [
+      { ...b.get('group', 'g'), branch: 'أ' },
+      { ...b.get('group', 'g'), id: 'second', branch: 'ب' },
+    ],
+    'branches',
+  )
+  const s = b.student('نور', 'g'),
+    t = b.student('عبير', 'second')
+  b.commit('owner', [{ t: 'member', id: uid(), s, g: 'second', start: b.day() }], 'two branches')
+  b.payment([{ s, g: 'second', value: 10000, type: 'إيداع' }], 'نقد')
+  b.payment([{ s, g: 'g', value: 5000, type: 'إيداع' }], 'نقد')
+  b.user = { role: 'مدير فرع', id: 'manager', branch: 'أ' }
+  assert.equal(b.balance(s).wallet, 5000)
+  assert.throws(() => b.payment([{ s, value: 6000, type: 'استرداد محفظة' }], 'نقد'))
+  assert.throws(() => b.payment([{ s: t, g: 'g', value: 2000 }], 'نقد'))
+  b.payment([{ s, value: 2000 }], 'نقد')
+  const last = b.all('entry').at(-1)
+  assert.equal(last.branch, 'أ')
+  b.user = { role: 'مدير فرع', id: 'other', branch: 'ب' }
+  assert.equal(b.inScope(last), false)
+  assert.equal(b.balance(s).wallet, 10000)
+  b.user = { role: 'ولي أمر', id: 'guardian', children: [s] }
+  assert.throws(() => b.commit('read', [{ ...b.get('student', s), name: 'جديد' }], 'rename'))
+  assert.throws(() => b.commit('read', [{ t: 'result', s, id: 'fake' }], 'grade'))
+  assert.throws(() => b.require('report', 'second', t))
+})
+test('membership return and reserved guest checks cannot overbook a class', () => {
+  const b = base('بالحصة', 5000),
+    date = addDays(b.day(), 5),
+    s = b.student('ن', 'g')
+  b.commit('owner', [{ ...b.get('group', 'g'), id: 'two', teacher: 'ريم', room: 'ب', capacity: 1 }], 'group')
+  b.commit('owner', [b.lesson('g', date, '10:00'), b.lesson('two', date, '10:30')], 'lessons')
+  assert.throws(() =>
+    b.commit('roster', [{ t: 'member', id: uid(), s, g: 'two', start: b.day() }], 'overlap'),
+  )
+  const old = b.all('member')[0]
+  b.commit(
+    'roster',
+    [
+      { ...old, end: addDays(date, -1) },
+      { ...old, id: uid(), start: addDays(date, 1) },
+    ],
+    'break',
+  )
+  assert.equal(b.members('g', date).length, 0)
+  assert.equal(b.members('g', addDays(date, 1)).length, 1)
+  b.student('هبة', 'two', {}, date)
+  assert.throws(() => b.checkGuest(s, b.all('lesson')[1]))
+  assert.throws(() => b.student('تكرر', 'two'))
+})
+test('one receipt allocates to tuition and deferred inventory with exactly one settlement and return', () => {
+  const b = base(),
+    s = b.student('نور', 'g')
+  b.commit(
+    'finance',
+    [
+      { t: 'product', id: 'p', name: 'الجبر', initial: 20, price: 3000, cost: 700 },
+      { t: 'entry', s, id: 'fee', fee: 5000, label: 'واجب' },
+    ],
+    'setup',
+  )
+  fulfill(b, { s, id: 'deferred', product: 'p' }, 'تسليم آجل')
+  const charges = b.openCharges(s)
+  assert.equal(charges.length, 2)
+  const items = charges.map((x) => ({ s, appliedTo: x.id, value: x.left }))
+  const receipt = b.payment(items, 'نقد')
+  assert.equal(b.openCharges(s).length, 0)
+  assert.equal(b.balance(s).cash, 8000)
+  assert.equal(b.get('order', 'deferred').status, 'مكتمل')
+  assert.equal(b.get('receipt', receipt).items.length, 2)
+  assert.throws(() => b.payment(items, 'نقد'))
+  assert.throws(() => fulfill(b, b.get('order', 'deferred'), 'دفع'))
+  fulfill(b, b.get('order', 'deferred'), 'رد')
+  assert.equal(b.balance(s).cash, 5000)
+  assert.equal(b.balance(s).debt, 0)
+  assert.equal(inventory(b, 'p'), 20)
+})
+test('cancellation follows the saved plan and cannot be issued by the attendance assistant', () => {
+  const b = base('بالحصة', 6000)
+  const s = b.student('علي', 'g')
+  const group = b.get('group', 'g')
+  b.commit('owner', [{ ...group, retainOnCancel: true }], 'شروط')
+  const l = b.lesson('g')
+  b.commit('attend', [l], 'start')
+  b.mark(l.id, [{ s, state: 1 }])
+  b.commit('owner', [group], 'edit policy')
+  b.user = { id: 'A', role: 'مساعد' }
+  assert.throws(() => b.mark(l.id, [], true))
+  b.user = { id: 'owner', role: 'مالك' }
+  b.mark(l.id, [], true, 'طوارئ')
+  assert.equal(b.balance(s).debt, 6000)
+  assert.equal(b.get('lesson', l.id).cancelReason, 'طوارئ')
+  const l2 = b.lesson('g')
+  b.commit('attend', [l2], 'new')
+  assert.throws(() =>
+    b.mark(l2.id, [
+      { s, state: 1 },
+      { s, state: 2 },
+    ]),
+  )
+  b.mark(l2.id, [{ s, state: 1 }])
+  b.mark(l2.id, [], true)
+  assert.equal(b.balance(s).debt, 6000)
+  assert.throws(() => b.mark(l2.id, [], true))
+})
+test('late attendance reversal propagates through two renewals without inflating total units', () => {
+  const b = base(),
+    d = b.day(),
+    s = b.student('هنا', 'g')
+  b.subscribe(s, 'g', d, d, { carry: true })
+  const l = b.lesson('g')
+  b.commit('attend', [l], 'start')
+  b.mark(l.id, [{ s, state: 1 }])
+  const subs = () => b.all('sub', 's', s)
+  b.renew(subs()[0].id)
+  b.renew(subs()[1].id)
+  const units = () => subs().map((x) => b.remaining(x))
+  assert.deepEqual(units(), [0, 0, 23])
+  b.mark(l.id, [{ s, state: 4 }])
+  assert.deepEqual(units(), [0, 0, 24])
+  b.mark(l.id, [{ s, state: 2 }])
+  assert.deepEqual(units(), [0, 0, 23])
+  b.mark(l.id, [], true)
+  assert.deepEqual(units(), [0, 0, 24])
+})
+test('annual transfer preserves money and package expiry, filters comparisons and handles leap day', () => {
+  const b = base(),
+    d = b.day(),
+    s = b.student('أمل', 'g')
+  const date = addDays(d, 1),
+    dest = 'next'
+  b.commit('owner', [{ ...b.get('group', 'g'), id: dest }], 'new group')
+  b.subscribe(s, 'g', d, addDays(d, 30))
+  const l = b.lesson('g')
+  b.commit('attend', [l], 'start')
+  b.mark(l.id, [{ s, state: 1 }])
+  const old = b.transferable(s, 'g', date)[0],
+    m = b.members('g')[0]
+  const year = { t: 'year', id: uid(), g: 'g', dest, date, selected: [s] }
+  const before = b.balance(s)
+  b.commit(
+    'owner',
+    [
+      year,
+      { ...m, end: date },
+      { t: 'member', id: uid(), g: dest, s, start: date },
+      ...b.transferPackage(old, dest, date, year.id),
+    ],
+    'year',
+  )
+  assert.deepEqual(b.balance(s), before)
+  assert.throws(() => b.transferPackage(old, dest, date, year.id))
+  assert.throws(() => b.renew(old.id))
+  const account = b.unitAccount(b.get('sub', old.id))
+  assert.equal(account.end, old.end)
+  assert.equal(b.remaining(account), 7)
+  const next = b.lesson(dest, date)
+  b.commit('attend', [next], 'new')
+  b.mark(next.id, [{ s, state: 1 }])
+  assert.equal(b.remaining(account), 6)
+  assert.deepEqual(
+    b.compareYears(year).map((x) => x.present),
+    [1, 1],
+  )
+  b.mark(l.id, [], true)
+  assert.deepEqual(
+    b.compareYears(year).map((x) => x.present),
+    [0, 1],
+  )
+  assert.equal(b.remaining(account), 7)
+  assert.equal(b.compareYears({ ...year, date: '2024-02-29' })[0].start, '2023-02-28')
+  b.user = { id: 'A', role: 'مساعد' }
+  assert.throws(() => b.compareYears(year))
+})

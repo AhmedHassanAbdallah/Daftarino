@@ -1,0 +1,50 @@
+from playwright.sync_api import sync_playwright
+import os
+with sync_playwright() as pp:
+ browser=pp.chromium.launch(executable_path=os.getenv("CHROME","/usr/bin/chromium"),args=["--no-sandbox"])
+ p=browser.new_page(viewport={"width":320,"height":730},color_scheme="dark")
+ p.set_default_timeout(6000)
+ p.goto("http://127.0.0.1:4567/")
+ def click(s):
+  p.get_by_text(s,exact=True).first.click()
+ def save():
+  p.locator('dialog button.primary').last.click()
+ def setv(k,v):
+  p.locator('dialog [name='+k+']').fill(v)
+ click("جرّب ببيانات تدريبية")
+ p.wait_for_selector('nav')
+ assert p.evaluate("document.documentElement.classList.contains('dark')")
+ p.get_by_label("إخفاء المبالغ").click()
+ assert "ج.م" not in p.inner_text("main")
+ click("الطلاب")
+ def upload():
+  click("استيراد")
+  p.set_input_files('dialog [name=file]',{'name':'class.csv','mimeType':'text/csv','buffer':("الاسم,الهاتف,الصف,الكود\n"+"عبد الله محمد أحمد إبراهيم عبد الرحمن الطويل جدًا,01011111222,تالتة,1\n"+"آية,01011111222,تالتة,2").encode()})
+  save()
+  p.wait_for_selector("dialog h2:text('مطابقة الأعمدة')")
+  save()
+ upload()
+ p.wait_for_selector('dialog button:text("إضافة 2 طالب")')
+ save()
+ upload()
+ p.wait_for_selector('dialog button:text("إضافة 0 طالب")')
+ assert p.evaluate("JSON.parse(localStorage.demo).filter(r=>r.t==='student').length")==8
+ p.evaluate('backApp()')
+ p.fill('#q','ايه')
+ assert 'آية' in p.inner_text('main')
+ assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+ click('المزيد');click('الإعدادات');click('الأمان');click('الرمز والبصمة');setv('pin','4321');save()
+ p.wait_for_selector('dialog',state='hidden')
+ click('المستخدمون');click('دعوة مستخدم');setv('name','أم نور');p.select_option('dialog [name=role]',label='ولي أمر');setv('ids','1001');save()
+ p.wait_for_selector('dialog h2:text("رمز الدعوة")')
+ code=p.inner_text('dialog p').split(' ')[0];save()
+ click('المزيد');click('قفل وتبديل');click('تسجيل الدخول');click('استخدام دعوة')
+ setv('code',code);setv('pin','1234');save();p.wait_for_selector('dialog',state='hidden')
+ click('تسجيل الدخول');p.select_option('dialog [name=id]',label='أم نور');setv('pin','1234');save()
+ p.wait_for_selector('nav');click('الطلاب')
+ assert 'نور أحمد علي' in p.inner_text('main') and 'عمر أحمد علي' not in p.inner_text('main')
+ p.fill('#q','عمر')
+ assert p.locator('#results .tile').count()==0
+ click('المزيد')
+ assert 'تقارير وكارنيهات' not in p.inner_text('main')
+ print("small dark display, masked amounts, Arabic search, CSV repeated import, parent scope passed")
