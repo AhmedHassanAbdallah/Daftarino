@@ -590,8 +590,9 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
         printing();
         result.putString(
             "stream",
-            "PASS Android printing: exam, certificates, cards, receipt and report, one full sheet"
-                + " for each page, steady letters, nothing wider than the phone");
+            "PASS Android printing: exam, certificates, cards, marks, receipt and report, one full"
+                + " sheet for each page, no question moved, steady letters, nothing wider than the"
+                + " phone");
         finish(Activity.RESULT_OK, result);
         return;
       }

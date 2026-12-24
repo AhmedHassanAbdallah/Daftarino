@@ -1,8 +1,8 @@
 #!/bin/bash
-# Prints an exam, certificates, cards, a receipt and a report through Android, to a file and in its own print window, and
-# checks that every page of the design fills one sheet of paper. Keeps pictures of the sheets and the windows, and the
-# reports drawn by the app, for a person to look at. The log holds a small copy of them too, as text, for a reader who
-# cannot open the files.
+# Prints an exam, certificates, cards, a marks list, a receipt and a report through Android, to a file and in its own print
+# window. Checks that every page of the design fills one sheet of paper and that no question moves on it. Keeps pictures
+# of the sheets and the windows, and the reports drawn by the app, for a person to look at. The log holds a small copy of
+# them too, as text, for a reader who cannot open the files.
 # Run only on disposable emulators, after the app and its tests are installed.
 set -euo pipefail
 out=${1:?Supply a folder for the pictures}

@@ -911,6 +911,10 @@ html[dir='rtl'] .sheet th:last-child,
 html[dir='ltr'] .sheet th:first-child {
   border-radius: 0.5em 0 0 0.5em;
 }
+/* The heading is one bar: without this a thin white line can show between two of its cells in a saved PDF. */
+.sheet th + th {
+  border-inline-start: 0.6mm solid var(--k);
+}
 .sheet td {
   border-bottom-color: var(--ks);
 }
