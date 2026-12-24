@@ -116,7 +116,7 @@ test('failure atomicity, date, precision and access', () => {
   assert.ok(!allowed({ role: 'ولي أمر', children: ['A'] }, 'read', null, 'B'))
 })
 import { inventory, fulfill, partner } from '../app/src/main/assets/model.js'
-import { parseCSV, previewImport, seal, unseal, csv } from '../app/src/main/assets/files.js'
+import { parseCSV, guessColumns, previewImport, seal, unseal, csv } from '../app/src/main/assets/files.js'
 test('20 copies, delivery, debt, return', () => {
   let b = base(),
     s = b.student('أ', 'g'),
@@ -630,6 +630,61 @@ test('spreadsheet import restores the zero that Excel removes', () => {
     ['01012345678', '0123456789'],
   )
   assert.equal(previewImport(rows, { name: 0, phone: 1 }, accepted).errors.length, 2)
+})
+test('columns are found by their titles or their contents, and old codes are kept once', () => {
+  const guess = (heads, ...rows) => guessColumns(heads, rows)
+  assert.deepEqual(
+    guess(
+      ['م', 'اسم الطالب', 'رقم الطالب', 'رقم ولي الأمر', 'الصف', 'المجموعة'],
+      ['1', 'منى حسام', '01111112222', '01011112222', 'تانية ثانوي', 'سبت'],
+    ),
+    { name: 1, phone: 3, studentPhone: 2, grade: 4, code: '' },
+  )
+  assert.deepEqual(guess(['رقم الطالب', 'الاسم', 'موبايل'], ['205', 'علي', '01011112222']), {
+    name: 1,
+    phone: 2,
+    studentPhone: '',
+    grade: '',
+    code: 0,
+  })
+  assert.deepEqual(guess(['', ''], ['1011112222', 'سارة']), {
+    name: 1,
+    phone: 0,
+    studentPhone: '',
+    grade: '',
+    code: '',
+  })
+  assert.equal(guess(['اسم ولي الأمر', 'الاسم'], ['حسام', 'منى']).name, 1)
+  const map = { name: 0, phone: 1, studentPhone: 2, grade: '', code: 3 },
+    { accepted, errors } = previewImport(
+      [
+        ['منى', 'لا يوجد', '1111112222', '٢٠٥'],
+        ['علي', '01011112222', '', '205'],
+        ['سعاد', '', '', '1001'],
+        ['هدى', '', '123', ''],
+      ],
+      map,
+      [{ name: 'نور', code: '1001' }],
+    )
+  assert.deepEqual(
+    accepted.map((x) => [x.name, x.phone, x.studentPhone, x.code, x.renumbered]),
+    [
+      ['منى', '', '01111112222', '205', false],
+      ['علي', '01011112222', undefined, undefined, true],
+      ['سعاد', '', undefined, undefined, true],
+    ],
+  )
+  assert.equal(errors.length, 1)
+})
+test('a new student never takes a code that an imported one already has', () => {
+  const b = base('شهري', 30000),
+    g = b.all('group')[0],
+    row = (code) => ({ t: 'student', id: 'old' + code, code: String(code), name: 'قديم', start: b.day() }),
+    next = 1001 + (b.cfg.serial || 0)
+  b.commit('roster', [{ ...g, capacity: 100 }, row(next), row(next + 1)], 'import')
+  const id = b.student('جديد', g.id)
+  assert.equal(b.get('student', id).code, String(next + 2))
+  assert.equal(b.nextSerial(b.cfg.serial, new Set([String(next + 3)])), next + 4 - 1000)
 })
 test('one payment clears the oldest dues, bills the taught months and keeps the rest as credit', () => {
   const b = base('شهري', 30000),

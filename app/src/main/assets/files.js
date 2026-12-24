@@ -233,22 +233,69 @@ export function sheet(bytes) {
     return a
   })
 }
+// Finds which column holds what, from its title first and then from what it contains.
+export function guessColumns(columns, rows) {
+  const heads = columns.map((x) => norm(x || '')),
+    number = /هاتف|تليفون|تلفون|موبايل|واتس|رقم|phone|mobile/,
+    child = /طالب|تلميذ|student/,
+    parent = /ولي|الاب|الام|parent|guardian|father|mother/,
+    // Empty cells and "لا يوجد" say nothing, so only the cells that hold a number are counted.
+    longNumbers = heads.map((_, i) => {
+      const sizes = rows.map((r) => digits(r[i] || '').replace(/\D/g, '').length).filter(Boolean)
+      return sizes.filter((n) => n >= 8).length * 2 > sizes.length
+    }),
+    find = (test) => heads.findIndex(test),
+    pick = (...tests) => {
+      const i = tests.map(find).find((x) => x >= 0)
+      return i === undefined ? '' : i
+    }
+  const studentPhone = pick((h, i) => child.test(h) && number.test(h) && (longNumbers[i] || !/رقم/.test(h))),
+    phone = pick(
+      (h) => parent.test(h) && number.test(h),
+      (h, i) => i !== studentPhone && number.test(h) && (longNumbers[i] || !/رقم/.test(h)),
+      (_, i) => i !== studentPhone && longNumbers[i],
+    )
+  return {
+    name:
+      pick(
+        (h) => /اسم|name/.test(h) && !parent.test(h),
+        (_, i) => !longNumbers[i] && rows.some((r) => /\p{L}/u.test(r[i] || '')),
+      ) || 0,
+    phone,
+    studentPhone,
+    grade: pick((h) => /صف|مرحله|grade|class/.test(h)),
+    code: pick(
+      (h) => /كود|code/.test(h),
+      (h, i) => /رقم/.test(h) && child.test(h) && !longNumbers[i],
+    ),
+  }
+}
+// "لا يوجد" or a dash means there is no number. Spreadsheets drop the first zero of an Egyptian mobile.
+const typedPhone = (value) => {
+  const typed = digits(value || '').replace(/[\s-]/g, '')
+  return /\d/.test(typed) ? typed : ''
+}
+const localPhone = (typed) => typed.replace(/^(1[0125]\d{8})$/, '0$1')
 export function previewImport(rows, map, existing) {
   const names = new Set(existing.map((x) => norm(x.name)))
   const phones = new Set(existing.map((x) => x.phone).filter(Boolean))
+  const codes = new Set(existing.map((x) => x.code))
   let accepted = [],
     errors = [],
     keys = new Set(existing.map((x) => x.importKey).filter(Boolean))
   rows.forEach((row, i) => {
     const name = row[map.name]?.trim(),
       typed = digits(row[map.phone] || '').replace(/[\s-]/g, ''),
-      // Spreadsheets drop the first zero of an Egyptian mobile number.
-      phone = typed.replace(/^(1[0125]\d{8})$/, '0$1'),
-      grade = row[map.grade] || ''
+      phone = localPhone(typedPhone(row[map.phone])),
+      studentPhone = localPhone(typedPhone(row[map.studentPhone])),
+      grade = row[map.grade] || '',
+      written = digits(row[map.code] || '').trim(),
+      // A code that is taken or is not a number is replaced by the next free one.
+      code = /^\d{1,12}$/.test(written) && !codes.has(written) ? written : ''
     let key = JSON.stringify([name, typed, grade, row[map.code] || ''])
     let problem = !name
       ? 'الاسم مطلوب'
-      : phone && !/^\+?\d{7,15}$/.test(phone)
+      : [phone, studentPhone].some((x) => x && !/^\+?\d{7,15}$/.test(x))
         ? 'رقم غير صحيح'
         : keys.has(key)
           ? 'صف مستورد من قبل'
@@ -260,9 +307,13 @@ export function previewImport(rows, map, existing) {
         name,
         phone,
         grade,
+        ...(studentPhone && { studentPhone }),
+        ...(code && { code }),
         importKey: key,
         similar: names.has(norm(name)) || phones.has(phone),
+        renumbered: !!written && !code,
       })
+      if (code) codes.add(code)
       names.add(norm(name))
       if (phone) phones.add(phone)
     }

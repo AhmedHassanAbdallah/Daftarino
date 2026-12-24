@@ -139,6 +139,17 @@ const lines = `اليوم|Today
 اسم الطالب|Student name
 هاتف ولي الأمر|Guardian phone
 هاتف الطالب|Student phone
+هيتضافوا|Will be added
+مش هيتضافوا|Will not be added
+هياخد كود جديد|Will get a new code
+مش موجود في الملف|Not in the file
+راجع إن كل خانة قدامها العمود الصح من الملف.|Check that each field points to the right column of the file.
+راجع قبل الإضافة|Review before adding
+راجع الأسماء|Review the names
+و{} كمان|and {} more
+اختر المجموعة|Choose the group
+الكود أرقام بس|The code must be digits only
+الكود ده مع طالب تاني|Another student has this code
 صورة الطالب من الملفات • اختياري|Student photo (optional)
 إزالة الصورة من الملف والكارنيه|Remove photo from profile and card
 الصف|Grade
@@ -987,13 +998,11 @@ const lines = `اليوم|Today
 لم يتم العثور على صفوف|No rows found
 عمود {}|Column {}
 مطابقة الأعمدة|Match the columns
-تجاهل|Ignore
 مراجعة الاستيراد|Review import
 إضافة {}|Add {}
 المرفوض {}|Rejected {}
 تشابه الاسم أو الهاتف لا يدمج الطلاب|a similar name or phone never merges students
 تنبيه|Alert
-تشابه|Similar
 المشكلة|Problem
 تقرير المرفوض|Rejected rows
 أول صف في الملف لازم يكون عناوين الأعمدة.|The first row must hold the column titles.
@@ -1005,7 +1014,6 @@ const lines = `اليوم|Today
 إضافة أسماء|Add names
 السعة هتزيد علشان تكفي العدد|the student limit will be raised to fit
 اسم أو رقم مشابه موجود|A similar name or phone exists
-سطور محتاجة مراجعة|Lines to check
 سطر|Line
 مثال: أحمد محمد 01012345678 — تقدر تنسخ القايمة من واتساب أو إكسل وتلصقها هنا.|Example: Ahmed Mohamed 01012345678 — copy the list from WhatsApp or Excel and paste it here.
 ذاكرة محدودة|Limited memory

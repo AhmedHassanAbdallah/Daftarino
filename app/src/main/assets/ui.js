@@ -9,7 +9,19 @@ for (const [name, value] of Object.entries({
 }))
   document.documentElement.style.setProperty('--brand-' + name, value)
 import { forms, grade, rank, answerSheet, scan } from './exams.js'
-import { saveFile, sheet, xlsx, csv, base64, un64, seal, unseal, derive, previewImport } from './files.js'
+import {
+  saveFile,
+  sheet,
+  xlsx,
+  csv,
+  base64,
+  un64,
+  seal,
+  unseal,
+  derive,
+  guessColumns,
+  previewImport,
+} from './files.js'
 import { inventory, fulfill, partner, monthEnd, shares, installmentSchedule } from './model.js'
 import icons from './icons.js'
 import {
@@ -684,6 +696,14 @@ const studentField = (value, list = students(), label = 'الطالب') => [
   's',
   label,
   value || list.length === 1 ? options(list) : [['', 'اختر الطالب'], ...options(list)],
+  value,
+  true,
+]
+// With several groups the right one has to be picked, so nobody lands in the first by mistake.
+const groupField = (value, list = groups(), label = 'المجموعة') => [
+  'g',
+  label,
+  value || list.length === 1 ? options(list) : [['', 'اختر المجموعة'], ...options(list)],
   value,
   true,
 ]
@@ -2468,7 +2488,7 @@ function studentForm(g, old, again = false) {
     old ? 'بيانات الطالب' : 'طالب جديد',
     [
       ['name', 'اسم الطالب', 'text', s.name, true],
-      !old && ['g', 'المجموعة', options(groups()), g || groups().find(matchesPeriod)?.id, true],
+      !old && groupField(g),
       ['phone', 'هاتف ولي الأمر', 'tel', s.phone],
       ['studentPhone', 'هاتف الطالب', 'tel', s.studentPhone],
       !old && ['again', 'احفظ وضيف طالب تاني بعده', 'check', again],
@@ -2476,6 +2496,7 @@ function studentForm(g, old, again = false) {
       ['photo', 'صورة الطالب من الملفات • اختياري', 'file'],
       s.photo && ['clearPortrait', 'إزالة الصورة من الملف والكارنيه', 'check'],
       old && ['grade', 'الصف', 'text', s.grade],
+      old && ['code', 'الكود', 'text', s.code, true],
       ['school', 'المدرسة', 'text', s.school],
       ['address', 'العنوان', 'text', s.address],
       ['family', 'رمز الأسرة • نفس الرمز للإخوة', 'text', s.family],
@@ -2488,7 +2509,12 @@ function studentForm(g, old, again = false) {
       else v.photo = v.clearPortrait ? null : s.photo
       delete v.clearPortrait
       const { again: another, g: into, ...info } = v
-      if (old) return b.commit('roster', [{ ...old, ...info }], 'تعديل طالب') && undefined
+      if (old) {
+        info.code = digits(info.code).trim()
+        check(/^\d{1,12}$/.test(info.code), 'الكود أرقام بس')
+        check(!all('student').some((x) => x.id !== old.id && x.code === info.code), 'الكود ده مع طالب تاني')
+        return b.commit('roster', [{ ...old, ...info }], 'تعديل طالب') && undefined
+      }
       const id = b.student(info.name, into, { ...info, grade: get('group', into).grade })
       if (!another) return go(profile, id)
       refresh()
@@ -4536,7 +4562,7 @@ function schedule(g, old, d = day()) {
   form(
     old ? 'تغيير الميعاد' : 'ميعاد جديد',
     [
-      !old && ['g', 'المجموعة', options(groups()), g, true],
+      !old && groupField(g),
       ['date', 'التاريخ', 'date', old && old.date >= day() ? old.date : d, true],
       ['time', 'الساعة', 'time', old?.time || now(), true],
       following.length > 1 && ['scope', 'التغيير يشمل', ['هذه الحصة', 'هذه وما بعدها']],
@@ -4870,7 +4896,7 @@ function bookings() {
         [
           ['name', 'الاسم', 'text', '', true],
           ['phone', 'الهاتف', 'tel'],
-          ['g', 'المجموعة', options(groups()), null, true],
+          groupField(),
           ['source', 'عرفنا منين؟'],
           ['follow', 'ميعاد المتابعة', 'date', day()],
         ],
@@ -5444,7 +5470,7 @@ function agreements() {
         'اتفاق',
         [
           ['name', 'الاسم', 'text', '', true],
-          ['g', 'المجموعة', options(groups()), null, true],
+          groupField(),
           ['base', 'الأساس', ['التحصيل', 'الاستحقاق', 'الحضور', 'الحصة', 'الساعة', 'ثابت', 'تسجيل']],
           ['rate', 'نسبة مئوية لأول اختيارين أو مبلغ', 'text', '', true],
           ['items', 'احتساب المذكرات', 'check'],
@@ -5687,7 +5713,8 @@ function order(s, l) {
       ),
   )
 }
-const header = ['الاسم', 'الهاتف', 'الصف', 'الكود']
+const header = ['الاسم', 'الهاتف', 'الصف', 'الكود'],
+  importHeader = ['الاسم', 'هاتف ولي الأمر', 'هاتف الطالب', 'الصف', 'الكود']
 function exportTable(name, rows, type = 'Excel') {
   b.require('export')
   b.commit('export', [], 'تصدير ' + name)
@@ -5731,27 +5758,20 @@ function importFile(target) {
   if (!groups().length) return groupForm()
   form(
     'استيراد طلاب',
-    [
-      ['g', 'المجموعة', options(groups()), target, true],
-      ['file', 'ملف CSV أو XLSX', 'file', '', true],
-    ],
+    [groupField(target), ['file', 'ملف CSV أو XLSX', 'file', '', true]],
     async (v) => {
       check(v.file.size <= 5000000, 'الحد ٥ ميجا')
       const [columns, ...data] = sheet(new Uint8Array(await v.file.arrayBuffer()))
       check(columns && data.length, 'لم يتم العثور على صفوف')
       const cols = columns.map((x, i) => [i, x || 'عمود ' + (i + 1)]),
-        guess = (words, i) => {
-          const found = columns.findIndex((x) => words.test(norm(x)))
-          return found < 0 ? (i && columns.length <= i ? '' : i) : found
-        },
-        likely = [/اسم|name/, /هاتف|تليفون|موبايل|رقم|phone|mobile/, /صف|مرحله|grade|class/, /كود|code/]
+        guess = guessColumns(columns, data)
       form(
         'مطابقة الأعمدة',
-        ['name', 'phone', 'grade', 'code'].map((k, i) => [
+        ['name', 'phone', 'studentPhone', 'grade', 'code'].map((k, i) => [
           k,
-          header[i],
-          i ? [['', 'تجاهل'], ...cols] : cols,
-          guess(likely[i], i),
+          importHeader[i],
+          i ? [['', 'مش موجود في الملف'], ...cols] : cols,
+          guess[k],
         ]),
         (map) => {
           const { accepted, errors } = previewImport(data, map, students())
@@ -5760,25 +5780,49 @@ function importFile(target) {
             [],
             () => addStudents(v.g, accepted, 'استيراد'),
             'إضافة ' + many(accepted.length, 'طالب'),
-            '<p>المرفوض ' +
-              errors.length +
-              ' • تشابه الاسم أو الهاتف لا يدمج الطلاب</p>' +
-              table(
-                ['الاسم', 'الهاتف', 'تنبيه'],
-                accepted.slice(0, 80).map((x) => [x.name, x.phone, x.similar ? 'تشابه' : '']),
-              ) +
+            importReview(v.g, accepted) +
               (errors.length
-                ? table(['صف', 'الاسم', 'الهاتف', 'المشكلة'], errors.slice(0, 50)) +
-                  (can('export') ? btn('تقرير المرفوض', () => exportTable('المرفوض', errors, 'CSV')) : '')
+                ? '<h3>مش هيتضافوا • ' +
+                  errors.length +
+                  '</h3>' +
+                  table(['صف', 'الاسم', 'الهاتف', 'المشكلة'], errors.slice(0, 50)) +
+                  (can('export')
+                    ? btn('تقرير المرفوض', () => exportTable('المرفوض', errors, 'CSV'), 'download')
+                    : '')
                 : ''),
           )
         },
-        'معاينة',
+        'راجع قبل الإضافة',
+        hint('راجع إن كل خانة قدامها العمود الصح من الملف.'),
       )
     },
     'التالي',
     hint('أول صف في الملف لازم يكون عناوين الأعمدة.') +
-      (can('export') ? btn('قالب Excel', () => exportTable('قالب', [header]), 'download') : ''),
+      (can('export') ? btn('قالب Excel', () => exportTable('قالب', [importHeader]), 'download') : ''),
+  )
+}
+function importReview(g, rows) {
+  const grows = get('group', g).capacity < rows.length + b.members(g).length
+  return (
+    hint(gname(g) + (grows ? ' • السعة هتزيد علشان تكفي العدد' : '')) +
+    (rows.length
+      ? '<h3>هيتضافوا • ' +
+        rows.length +
+        '</h3>' +
+        table(
+          ['الاسم', 'الهاتف', 'تنبيه'],
+          rows
+            .slice(0, 80)
+            .map((x) => [
+              x.name,
+              x.phone || x.studentPhone,
+              [x.similar && 'اسم أو رقم مشابه موجود', x.renumbered && 'هياخد كود جديد']
+                .filter(Boolean)
+                .join(' • '),
+            ]),
+        ) +
+        (rows.length > 80 ? hint('و' + many(rows.length - 80, 'طالب') + ' كمان') : '')
+      : '')
   )
 }
 function addStudents(g, rows, label) {
@@ -5794,8 +5838,10 @@ function addStudents(g, rows, label) {
     out.push({ ...group, capacity: need })
   }
   let serial = cfg().serial || 0
-  for (const { similar, ...row } of rows) {
+  const taken = new Set(rows.map((x) => x.code).filter(Boolean))
+  for (const { similar, renumbered, ...row } of rows) {
     const id = uid()
+    if (!row.code) serial = b.nextSerial(serial, taken)
     out.push(
       {
         ...row,
@@ -5803,7 +5849,7 @@ function addStudents(g, rows, label) {
         t: 'student',
         id,
         start,
-        code: String(1000 + ++serial),
+        code: row.code || String(1000 + serial),
         token: uid(),
       },
       { t: 'member', s: id, g, id: uid(), start },
@@ -5833,27 +5879,21 @@ function pasteStudents(g) {
   if (!groups().length) return groupForm()
   form(
     'لصق قايمة أسماء',
-    [
-      ['g', 'المجموعة', options(groups()), g, true],
-      ['names', 'اكتب كل طالب في سطر، ورقم ولي الأمر جنبه لو موجود', 'area', '', true],
-    ],
+    [groupField(g), ['names', 'اكتب كل طالب في سطر، ورقم ولي الأمر جنبه لو موجود', 'area', '', true]],
     (v) => {
       const { accepted, errors } = previewImport(parseNames(v.names), { name: 0, phone: 1 }, students()),
         // The same line typed again on another day is a new decision, not a repeated file.
-        rows = accepted.map(({ importKey, ...x }) => x),
-        full = get('group', v.g).capacity < rows.length + b.members(v.g).length
+        rows = accepted.map(({ importKey, ...x }) => x)
       form(
         'مراجعة الأسماء',
         [],
         () => addStudents(v.g, rows, 'إضافة أسماء'),
         'إضافة ' + many(rows.length, 'طالب'),
-        hint(gname(v.g) + (full ? ' • السعة هتزيد علشان تكفي العدد' : '')) +
-          table(
-            ['الاسم', 'الهاتف', 'تنبيه'],
-            rows.map((x) => [x.name, x.phone, x.similar ? 'اسم أو رقم مشابه موجود' : '']),
-          ) +
+        importReview(v.g, rows) +
           (errors.length
-            ? '<p>سطور محتاجة مراجعة</p>' +
+            ? '<h3>مش هيتضافوا • ' +
+              errors.length +
+              '</h3>' +
               table(
                 ['سطر', 'الاسم', 'الهاتف', 'المشكلة'],
                 errors.map(([n, ...x]) => [n - 1, ...x]),
@@ -5861,7 +5901,7 @@ function pasteStudents(g) {
             : ''),
       )
     },
-    'مراجعة',
+    'راجع الأسماء',
     hint('مثال: أحمد محمد 01012345678 — تقدر تنسخ القايمة من واتساب أو إكسل وتلصقها هنا.'),
   )
   fieldOf('names').rows = 8
@@ -6584,7 +6624,7 @@ function newExam(g) {
   form(
     'إعداد الامتحان',
     [
-      ['g', 'المجموعة', options(groups()), g, true],
+      groupField(g),
       ['name', 'الاسم', 'text', '', true],
       ['date', 'التاريخ', 'date', day(), true],
       ['time', 'الساعة', 'time', '16:00', true],
@@ -8309,8 +8349,8 @@ function years() {
         form(
           'العام الجديد',
           [
-            ['g', 'المجموعة الحالية', options(groups()), null, true],
-            ['dest', 'المجموعة الجديدة', options(groups()), null, true],
+            groupField(null, groups(), 'المجموعة الحالية'),
+            ['dest', ...groupField(null, groups(), 'المجموعة الجديدة').slice(1)],
             ['grade', 'الصف الجديد', 'text', '', true],
             ['date', 'السريان', 'date', day(), true],
           ],

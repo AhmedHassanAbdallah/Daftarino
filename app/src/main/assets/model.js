@@ -522,12 +522,19 @@ export class Book {
     ).length
     check(this.members(g, d).length + held < group.capacity, 'اكتمل العدد • راجع الانتظار')
   }
+  // Codes brought from an older register may already hold the next numbers.
+  nextSerial(serial = this.cfg.serial || 0, taken = new Set()) {
+    const used = new Set(this.all('student').map((s) => s.code))
+    do serial++
+    while (used.has(String(1000 + serial)) || taken.has(String(1000 + serial)))
+    return serial
+  }
   student(name, g, info = {}, start = this.day(), booking) {
     this.require('roster', g)
     this.capacity(g, start, booking?.id)
     check(name.trim(), 'اكتب الاسم')
     const s = uid(),
-      code = String(1001 + (this.cfg.serial || 0))
+      code = String(1000 + this.nextSerial())
     const rows = [
       { ...this.cfg, t: 'settings', id: 'config', serial: +code - 1000 },
       { ...info, t: 'student', id: s, name: name.trim(), code, start, token: uid() },

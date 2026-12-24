@@ -64,7 +64,7 @@ with sync_playwright() as pp:
  p.reload();click('جرّب ببيانات تدريبية');click('المزيد');click('أرشيف الامتحانات')
  with p.expect_download() as download:click('حفظ')
  assert download.value.path().read_bytes()==open('samples/exam.pdf','rb').read()
- click('المزيد');click('الامتحانات');click('امتحان جديد');setv('name','جبر');setv('time','17:30');save();save()
+ click('المزيد');click('الامتحانات');click('امتحان جديد');p.locator('dialog [name=g]').select_option(index=1);setv('name','جبر');setv('time','17:30');save();save()
  click('اليوم')
  assert 'امتحان • جبر' in p.inner_text('body') and '5:30 م' in p.inner_text('body')
  assert not errors,errors
