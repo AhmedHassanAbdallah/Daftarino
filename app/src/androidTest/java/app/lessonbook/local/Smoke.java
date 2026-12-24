@@ -121,8 +121,7 @@ public final class Smoke extends Instrumentation {
     return text.toString();
   }
 
-  private void collect(
-      android.view.accessibility.AccessibilityNodeInfo node, StringBuilder text) {
+  private void collect(android.view.accessibility.AccessibilityNodeInfo node, StringBuilder text) {
     if (node == null) return;
     text.append(node.getText()).append('\n').append(node.getContentDescription()).append('\n');
     for (int i = 0; i < node.getChildCount(); i++) collect(node.getChild(i), text);
@@ -152,6 +151,94 @@ public final class Smoke extends Instrumentation {
         android.graphics.Bitmap.createScaledBitmap(
             all, all.getWidth() * 2 / 3, all.getHeight() * 2 / 3, true),
         "print-" + name + ".jpg");
+  }
+
+  /** Waits until the screen shows what the page holds now. */
+  private void drawn() throws Exception {
+    CountDownLatch shown = new CountDownLatch(1);
+    runOnMainSync(
+        () ->
+            web.postVisualStateCallback(
+                1,
+                new WebView.VisualStateCallback() {
+                  @Override
+                  public void onComplete(long id) {
+                    shown.countDown();
+                  }
+                }));
+    if (!shown.await(60, TimeUnit.SECONDS)) throw new AssertionError("the screen stays as it was");
+    Thread.sleep(1000);
+  }
+
+  /**
+   * Nothing may be wider than the phone. A WebView that was never updated then shows the empty side
+   * of a page that is read from the right.
+   */
+  private void fits(String where) throws Exception {
+    js("window.phone=" + web.getWidth() / web.getResources().getDisplayMetrics().density);
+    String page =
+        js(
+            """
+(()=>{
+ const size=(n)=>{const r=n.getBoundingClientRect();return n.tagName+'.'+n.getAttribute('class')+' '+Math.round(r.left)+' to '+Math.round(r.right)};
+ const past=[...document.querySelectorAll('header,header *,nav,nav *')].filter(n=>n.matches('svg')||!n.closest('svg'))
+  .filter(n=>{const r=n.getBoundingClientRect();return r.width&&(r.left<-1||r.right>phone+1)});
+ const width=document.documentElement.scrollWidth;
+ return width<=phone+1&&!past.length?'':'phone '+phone+', window '+innerWidth+', page '+width+': '
+  +past.concat([...document.querySelectorAll('header svg,header button')]).map(size).join(', ')
+})()
+""");
+    if (!page.equals("\"\"")) throw new AssertionError(where + " is wider than the phone: " + page);
+  }
+
+  /**
+   * The sheets as Android writes them for a printer, kept as pictures. A design that reaches the
+   * edges of the paper has its colour at both ends of the foot of every sheet, so a page that came
+   * out smaller, or that starts on the sheet before, is noticed.
+   */
+  private void paper(String name, int pages, boolean wide, boolean designed, boolean whole)
+      throws Exception {
+    java.io.File file = new java.io.File(getTargetContext().getCacheDir(), name + ".pdf");
+    android.print.PrintAttributes.MediaSize a4 = android.print.PrintAttributes.MediaSize.ISO_A4;
+    CompletableFuture<String> answer = new CompletableFuture<>();
+    runOnMainSync(
+        () -> {
+          android.print.PrintDocumentAdapter document = web.createPrintDocumentAdapter(name);
+          android.print.Paper.write(
+              designed ? new WholePages(document) : document,
+              wide ? a4.asLandscape() : a4,
+              file,
+              answer);
+        });
+    String fault = answer.get(120, TimeUnit.SECONDS);
+    if (!fault.isEmpty()) throw new AssertionError(name + " on paper: " + fault);
+    try (android.os.ParcelFileDescriptor open =
+            android.os.ParcelFileDescriptor.open(
+                file, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+        android.graphics.pdf.PdfRenderer sheets = new android.graphics.pdf.PdfRenderer(open)) {
+      for (int i = 0; i < Math.min(2, sheets.getPageCount()); i++)
+        try (android.graphics.pdf.PdfRenderer.Page sheet = sheets.openPage(i)) {
+          android.graphics.Bitmap picture =
+              android.graphics.Bitmap.createBitmap(
+                  sheet.getWidth() * 3 / 2,
+                  sheet.getHeight() * 3 / 2,
+                  android.graphics.Bitmap.Config.ARGB_8888);
+          picture.eraseColor(android.graphics.Color.WHITE);
+          sheet.render(
+              picture, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
+          keep(picture, "print-" + name + "-sheet-" + (i + 1) + ".jpg");
+          int foot = picture.getHeight() * 985 / 1000;
+          if (whole
+              && (picture.getPixel(3, foot) == android.graphics.Color.WHITE
+                  || picture.getPixel(picture.getWidth() - 4, foot)
+                      == android.graphics.Color.WHITE))
+            throw new AssertionError(name + ": sheet " + (i + 1) + " does not fill the paper");
+        }
+      if (sheets.getPageCount() != pages)
+        throw new AssertionError(
+            name + ": " + pages + " pages on " + sheets.getPageCount() + " sheets of paper");
+    }
+    java.nio.file.Files.delete(file.toPath());
   }
 
   /** The number of sheets that Android's print window shows, or nothing yet. */
@@ -189,7 +276,8 @@ public final class Smoke extends Instrumentation {
 window.tap=t=>[...document.querySelectorAll('button')].find(b=>b.innerText.split('\\n').some(x=>x.trim().startsWith(t))).click();
 if(document.querySelector('nav')){tap('المزيد');tap('فتح التجربة المنفصلة')}else tap('جرّب ببيانات تدريبية')
 """);
-    waitJs("!!document.querySelector('nav')&&document.querySelector('header').innerText.includes('تجربة')");
+    waitJs(
+        "!!document.querySelector('nav')&&document.querySelector('header').innerText.includes('تجربة')");
   }
 
   // An exam, certificates, cards, a receipt and a report in Android's own print window, on a phone
@@ -226,28 +314,49 @@ tap('المزيد');tap('الامتحانات');tap('شهر أكتوبر');tap('
     runOnMainSync(() -> web.getSettings().setTextZoom(130));
     waitJs("onScreen()/screen100>1.2");
     js("tap('دفترينو')");
-    waitJs(ready);
+    waitJs("!!document.querySelector('.pages.ready .d-cover')");
+    drawn();
     picture("screen");
+    fits("the exam");
     String letters = js("onPaper()/paper");
     if (Math.abs(Double.parseDouble(letters) - 1) > .02)
       throw new AssertionError("letters on paper grew with the phone's: " + letters);
     int pages = Integer.parseInt(js("document.querySelectorAll('.leaf').length"));
     if (pages < 2) throw new AssertionError("a long exam on one sheet");
+    paper("exam", pages, false, true, true);
     print("exam", pages);
     js("tap('المزيد');tap('تقارير وكارنيهات')");
-    js("if([...document.querySelectorAll('main .tile')].some(b=>b.innerText.includes('تالتة')))tap('تالتة')");
+    js(
+        "if([...document.querySelectorAll('main"
+            + " .tile')].some(b=>b.innerText.includes('تالتة')))tap('تالتة')");
     js("tap('شهادات');document.querySelector('dialog[open] form button.primary').click()");
     waitJs(ready + "&&!!document.querySelector('.award')");
-    print("certificates", Integer.parseInt(js("document.querySelectorAll('.leaf').length")));
-    js("backApp();tap('كارنيهات المجموعة');document.querySelector('dialog[open] form button.primary').click()");
+    pages = Integer.parseInt(js("document.querySelectorAll('.leaf').length"));
+    paper("certificates", pages, true, true, true);
+    print("certificates", pages);
+    js(
+        "backApp();tap('كارنيهات المجموعة');document.querySelector('dialog[open] form"
+            + " button.primary').click()");
     waitJs(ready + "&&!!document.querySelector('.card')");
+    paper("cards", 1, false, true, false);
     print("cards", 1);
     js("tap('الحسابات');tap('إيصال 1 ')");
     waitJs("!!document.querySelector('.slip')");
+    paper("receipt", 1, false, false, false);
     print("receipt", 1);
-    js("tap('الطلاب');tap('نور أحمد علي');tap('تقرير');document.querySelector('dialog[open] form button.primary').click()");
+    js(
+        "tap('الطلاب');tap('نور أحمد علي');tap('تقرير');document.querySelector('dialog[open] form"
+            + " button.primary').click()");
     waitJs("!!document.querySelector('.sheet .signs')");
+    paper("report", 1, false, false, false);
     print("report", 1);
+    for (String tab : new String[] {"اليوم", "المجموعات", "الطلاب", "الحسابات", "المزيد"}) {
+      js(
+          "[...document.querySelectorAll('nav button')].find(b=>b.innerText.trim()==='"
+              + tab
+              + "').click()");
+      fits(tab);
+    }
   }
 
   // These optional fixtures run only on disposable test installations, never on a user's ledger.
@@ -435,13 +544,12 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
       if (printing) {
         // The app keeps its screen out of pictures. This emulator holds nobody's data, and a person
         // has to see the pages.
-        runOnMainSync(
-            () -> target.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE));
+        runOnMainSync(() -> target.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE));
         printing();
         result.putString(
             "stream",
-            "PASS Android printing: exam, certificates, cards, receipt and report, one sheet for each page and"
-                + " steady letters");
+            "PASS Android printing: exam, certificates, cards, receipt and report, one full sheet"
+                + " for each page, steady letters, nothing wider than the phone");
         finish(Activity.RESULT_OK, result);
         return;
       }

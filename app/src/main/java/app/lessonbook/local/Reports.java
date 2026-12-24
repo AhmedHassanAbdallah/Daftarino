@@ -51,9 +51,7 @@ final class Reports {
     p.setColor(soft);
     Path plate = new Path();
     plate.addRoundRect(
-        new RectF(45, 28, 550, 84),
-        new float[] {28, 28, 4, 4, 4, 4, 28, 28},
-        Path.Direction.CW);
+        new RectF(45, 28, 550, 84), new float[] {28, 28, 4, 4, 4, 4, 28, 28}, Path.Direction.CW);
     canvas.drawPath(plate, p);
     p.setColor(ink);
     canvas.drawRoundRect(new RectF(541, 28, 550, 84), 4, 4, p);
