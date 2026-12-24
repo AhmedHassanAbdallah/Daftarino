@@ -19,13 +19,17 @@ with sync_playwright() as pw:
  def upload(k,img):
   p.set_input_files('dialog [name='+k+']',str(img))
   p.wait_for_selector('dialog img.previewPic')
+ def portrait():
+  # decode() waits for the picture itself. wait_for_function checks again with eval, which the app's own policy refuses.
+  p.evaluate("document.querySelector('.developer img').decode()")
+  assert p.evaluate("document.querySelector('.developer img').naturalWidth")==1254
  def snap(name):
   p.evaluate("document.fonts.ready")
   p.screenshot(path=str(out/(name+'.png')))
  p.goto('http://127.0.0.1:4567')
  p.locator('.logo').screenshot(path=str(out/'logo.png'))
  click('عن المطوّر')
- p.wait_for_function("document.querySelector('.developer img').naturalWidth>100")
+ portrait()
  snap('developer')
  assert p.evaluate('''()=>{const img=document.querySelector('.developer img')
  return getComputedStyle(img).borderRadius==='50%'&&img.width===img.height&&!img.closest('button')}''')
@@ -39,7 +43,7 @@ with sync_playwright() as pw:
  p.locator('.devBar button').click()
  p.emulate_media(color_scheme='dark')
  p.reload();click('عن المطوّر')
- p.wait_for_function("document.querySelector('.developer img').naturalWidth===1254")
+ portrait()
  assert p.get_attribute('.developer img','src')=='developer.png'
  assert not p.locator('dialog input[type=file]').count()
  assert __import__('hashlib').sha256(p.request.get('http://127.0.0.1:4567/developer.png').body()).hexdigest()=='e0b8a4f9c119b280c047204258ff2901d2353efe9a6020cae1ab819b0fd2d94c'
