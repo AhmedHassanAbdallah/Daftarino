@@ -18,6 +18,7 @@
   --gold: #45e6bc;
   --warn: #9a4414;
   --sand: #fff1dc;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2363617b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 .dark {
@@ -30,6 +31,7 @@
   --mint: #38335d;
   --sand: #4e3320;
   --warn: #ffbc8e;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23bbb9d1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   color-scheme: dark;
 }
 body {
@@ -361,6 +363,18 @@ select {
   margin-top: 5px;
   background: var(--bg);
   min-height: 46px;
+}
+/* The phone cuts the tails of Arabic letters in a box that it draws, so this one is drawn here with its arrow. */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 6px 12px;
+  padding-inline-end: 38px;
+  background: var(--bg) var(--arrow) left 13px center / 18px no-repeat;
+  line-height: 1.9;
+}
+[dir='ltr'] select {
+  background-position: right 13px center;
 }
 [dir='ltr'],
 bdi {
@@ -1349,10 +1363,7 @@ html[lang='en'] .states button {
 .period select {
   width: 100%;
   min-height: 48px;
-  border-radius: 12px;
-  background: var(--bg);
   font-weight: 700;
-  padding: 8px 12px;
 }
 .period .tabs {
   margin: 8px 0;
@@ -1751,7 +1762,7 @@ main .owed {
 .chooser {
   min-height: 48px;
   margin: 8px 0;
-  background: var(--card);
+  background-color: var(--card);
   font-weight: 700;
 }
 .stepper {
@@ -1879,7 +1890,7 @@ main .owed {
   .period select {
     flex: 1;
     margin-top: 0;
-    background: var(--card);
+    background-color: var(--card);
   }
   .period .link {
     flex: none;
@@ -1897,7 +1908,7 @@ main .owed {
 }
 @media print {
   .gridSheet {
-    overflow: visible;
+    display: none;
   }
   .stepper,
   .hint {

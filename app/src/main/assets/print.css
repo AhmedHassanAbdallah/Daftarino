@@ -917,6 +917,39 @@ html[dir='ltr'] .sheet th:first-child {
 .sheet tbody tr:nth-child(even) td {
   background: var(--kp);
 }
+/* A class list on paper: long headings take several lines, and the letters are measured for the width of the page. */
+.sheet .listPaper table {
+  font-size: calc(10 * var(--pt) * var(--small, 1));
+}
+.sheet .listPaper th,
+.sheet .listPaper td {
+  padding: 1.3mm calc(2.4mm * var(--small, 1) - 0.8mm);
+  text-align: center;
+}
+.sheet .listPaper th {
+  vertical-align: bottom;
+}
+.sheet .listPaper td {
+  white-space: nowrap;
+}
+.sheet .listPaper th:first-child,
+.sheet .listPaper td:first-child {
+  min-width: 11em;
+  text-align: start;
+  white-space: normal;
+}
+.sheet .listPaper.measured {
+  display: block;
+  height: 0;
+  overflow: hidden;
+}
+/* The page gives 182 mm. Letters on paper may be a little wider than on the screen. */
+.listPaper.measured > div {
+  width: 176mm;
+}
+.listPaper.tight th:nth-child(n + 3) {
+  word-break: break-word;
+}
 .sheet .gridSheet th:first-child {
   background: var(--k);
 }
@@ -1715,7 +1748,7 @@ html[dir='ltr'] .sheet .face b {
 .d-cover.award {
   padding: 16mm 19mm;
   background:
-    linear-gradient(to top, var(--kd), transparent 14mm), linear-gradient(115deg, var(--k), var(--kd));
+    linear-gradient(to top, var(--kd), var(--kd0) 14mm), linear-gradient(115deg, var(--k), var(--kd));
 }
 .d-cover.award .frame {
   background: white;
@@ -1819,6 +1852,8 @@ html[dir='ltr'] .sheet .face b {
     margin: 0;
     transform: none;
     break-after: page;
+    /* A page is one piece. Without this, a WebView that was never updated moves a line in the middle of it down. */
+    contain: size;
     /* Paint only, so it takes no room: the last millimetre of the paper has the colour of the page's foot. */
     box-shadow: 0 1.4mm 0 var(--edge, white);
   }

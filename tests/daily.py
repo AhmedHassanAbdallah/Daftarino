@@ -94,6 +94,9 @@ with sync_playwright() as pw:
   tool('كشف الحضور')
   cells=[r.split('\t') for r in p.inner_text('.gridSheet').split('\n')]
   assert cells[0][:3]==['الطالب','حضر','22'] and ['منى حسام','0/1','غ'] in cells and ['سارة علي','1/1','✓'] in cells,cells
+  # The paper holds the same cells, in a table that does not slide sideways.
+  same="()=>document.querySelector('.listPaper').textContent===document.querySelector('.gridSheet').textContent"
+  assert p.evaluate(same)
   snap('sheet')
   with p.expect_download() as d:click('Excel')
   d.value.save_as(out/'attendance.xlsx')
@@ -110,7 +113,7 @@ with sync_playwright() as pw:
   p.wait_for_selector('dialog[open]',state='hidden')
   assert sorted(r['total'] for r in rows('result') if r.get('total') is not None)==[15.5,18]
   tool('كشف الدرجات')
-  assert '90٪' in p.inner_text('.gridSheet') and 'امتحان الوحدة /20' in p.inner_text('.gridSheet')
+  assert '90٪' in p.inner_text('.gridSheet') and 'امتحان الوحدة /20' in p.inner_text('.gridSheet') and p.evaluate(same)
   # A holiday stops the lessons inside it only.
   tool('إجازة');fill('from','2026-12-25');fill('to','2026-12-31');save()
   assert 'حصة واحدة' in p.inner_text('dialog');save()

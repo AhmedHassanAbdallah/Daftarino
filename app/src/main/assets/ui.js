@@ -615,6 +615,9 @@ const table = (headers, rows) =>
   '</tr></thead><tbody>' +
   rows.map((row) => '<tr>' + row.map((v) => '<td>' + e(v) + '</td>').join('') + '</tr>').join('') +
   '</tbody></table></div>'
+// On the phone a wide list slides sideways. On paper all its columns stand side by side.
+const gridSheet = (headers, rows) =>
+  '<div class="gridSheet">' + table(headers, rows) + '</div>' + press.listPaper(headers, rows)
 const tabs = (list, selected, f) =>
   '<div class="tabs">' +
   list.map((x, i) => btn(x, () => f(i), '', i === selected ? 'active' : '')).join('') +
@@ -8051,12 +8054,10 @@ function attendanceSheet(g, month = day().slice(0, 7)) {
   return held.length && rows.length
     ? paper(
         'كشف حضور ' + gname(g) + ' • ' + monthName(month),
-        '<div class="gridSheet">' +
-          table(
-            ['الطالب', 'حضر', ...held.map((l) => +l.date.slice(8))],
-            rows.map((r) => [r.s.name, r.here + '/' + r.all, ...r.marks.map((k) => attendMarks[k])]),
-          ) +
-          '</div><small>✓ حاضر • م متأخر • غ غائب • ع بعذر • الخانة الفاضية معناها لم يُسجّل</small>',
+        gridSheet(
+          ['الطالب', 'حضر', ...held.map((l) => +l.date.slice(8))],
+          rows.map((r) => [r.s.name, r.here + '/' + r.all, ...r.marks.map((k) => attendMarks[k])]),
+        ) + '<small>✓ حاضر • م متأخر • غ غائب • ع بعذر • الخانة الفاضية معناها لم يُسجّل</small>',
         can('export')
           ? btn(
               'Excel',
@@ -8101,13 +8102,10 @@ function gradesSheet(g) {
   return list.length && rows.length
     ? paper(
         'كشف درجات ' + gname(g),
-        '<div class="gridSheet">' +
-          table(
-            ['الطالب', 'المتوسط', ...list.map((x) => x.name + ' /' + x.max)],
-            rows.map((r) => [r.s.name, r.average == null ? '—' : r.average + '٪', ...r.cells.map(cell)]),
-          ) +
-          '</div>' +
-          (list.some((x) => !x.published) ? '<small>فيه امتحانات لسه متعتمدتش.</small>' : ''),
+        gridSheet(
+          ['الطالب', 'المتوسط', ...list.map((x) => x.name + ' /' + x.max)],
+          rows.map((r) => [r.s.name, r.average == null ? '—' : r.average + '٪', ...r.cells.map(cell)]),
+        ) + (list.some((x) => !x.published) ? '<small>فيه امتحانات لسه متعتمدتش.</small>' : ''),
         can('export')
           ? btn(
               'Excel',

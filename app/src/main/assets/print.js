@@ -35,10 +35,13 @@ export function accentOf(k) {
 }
 // One colour becomes the family that every printed page uses.
 export function inks(color) {
-  const k = mainInk(color)
+  const k = mainInk(color),
+    kd = mix(k, '#0b0824', 0.5)
   return Object.entries({
     k,
-    kd: mix(k, '#0b0824', 0.5),
+    kd,
+    // The dark tone without any of its strength. Fading to 'transparent' prints a black haze on older phones.
+    kd0: 'rgba(' + rgb(kd) + ',0)',
     kl: mix(k, '#ffffff', 0.62),
     ks: mix(k, '#ffffff', 0.89),
     kp: mix(k, '#ffffff', 0.955),
@@ -477,7 +480,17 @@ export const letterhead = (info) =>
     .join(' · ') +
   '</div></div></div>'
 export const titled = (text) => '<h3 class="docTitle"><span>' + e(text) + '</span></h3>'
-const cells = (tag, row) => '<tr>' + row.map((v) => '<' + tag + '>' + v + '</' + tag + '>').join('') + '</tr>'
+const cells = (tag, row) =>
+  '<tr>' + row.map((v) => '<' + tag + '>' + e(v) + '</' + tag + '>').join('') + '</tr>'
+const grid = (head, rows) =>
+  '<table><thead>' +
+  cells('th', head) +
+  '</thead><tbody>' +
+  rows.map((row) => cells('td', row)).join('') +
+  '</tbody></table>'
+// A class list for paper, where nothing slides sideways: all its columns stand between the margins.
+export const listPaper = (head, rows) =>
+  '<div class="listPaper onPaper"><div>' + grid(head, rows) + '</div></div>'
 // A receipt slip fills half a page, so the family's copy and the teacher's copy share one sheet.
 export function receiptSlips(r, info) {
   const slip = (copy, css) =>
@@ -489,11 +502,9 @@ export function receiptSlips(r, info) {
     e(r.title) +
     '</b><span>' +
     e(r.when) +
-    '</span></div><table><thead>' +
-    cells('th', r.head.map(e)) +
-    '</thead><tbody>' +
-    r.rows.map((row) => cells('td', row.map(e))).join('') +
-    '</tbody></table><div class="net"><span class="grow">صافي المقبوض</span><b>' +
+    '</span></div>' +
+    grid(r.head, r.rows) +
+    '<div class="net"><span class="grow">صافي المقبوض</span><b>' +
     e(r.net) +
     '</b></div><div class="slipFoot"><small class="grow">' +
     r.note.map((x) => '<span>' + e(x) + '</span>').join(' • ') +
@@ -556,15 +567,7 @@ export function reportBody(r, info) {
         )
         .join('') + (r.change ? '<small>' + e(r.change) + '</small>' : ''),
     ) +
-    block(
-      'الدروس',
-      r.lessons.length &&
-        '<table><thead>' +
-          cells('th', ['الدرس', 'المكتسب', 'الأسئلة', 'المتابعة']) +
-          '</thead><tbody>' +
-          r.lessons.map((row) => cells('td', row.map(e))).join('') +
-          '</tbody></table>',
-    ) +
+    block('الدروس', r.lessons.length && grid(['الدرس', 'المكتسب', 'الأسئلة', 'المتابعة'], r.lessons)) +
     '<div class="block plan"><h3>خطة المتابعة</h3><p>' +
     e(r.plan) +
     '</p></div>' +
@@ -795,11 +798,28 @@ function steadyText() {
   probe.remove()
   document.documentElement.style.setProperty('--pt', 1 / (zoom || 1) + 'pt')
 }
+// A list with many columns takes smaller letters on paper instead of losing the last ones. Words break in the middle
+// only where the letters would be too small to read.
+function fitList(list) {
+  const table = list.querySelector('table'),
+    long = () => table.offsetWidth > table.parentNode.clientWidth
+  let size = 100
+  const shrink = (least) => {
+    while (size > least && long()) list.style.setProperty('--small', (size -= 5) / 100)
+  }
+  list.classList.add('measured')
+  shrink(60)
+  list.classList.toggle('tight', long())
+  shrink(40)
+  list.classList.remove('measured')
+}
 export async function layoutPages(root) {
   steadyText()
-  const boxes = [...root.querySelectorAll('.pages')]
-  if (!boxes.length) return
+  const boxes = [...root.querySelectorAll('.pages')],
+    lists = [...root.querySelectorAll('.listPaper')]
+  if (!boxes.length && !lists.length) return
   await Promise.all(faces.map((f) => document.fonts.load(f, 'أبجد Abc 123').catch(() => {})))
+  lists.forEach(fitList)
   for (const box of boxes) {
     const template = box.querySelector('template')
     if (template) {

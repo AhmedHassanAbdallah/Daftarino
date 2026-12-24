@@ -12,6 +12,7 @@ import {
   examWords,
   inks,
   letterhead,
+  listPaper,
   plainText,
   questionLabel,
   receiptSlips,
@@ -169,6 +170,7 @@ test('what the teacher types cannot break a printed page', () => {
     pages = [
       examPaper(exam(list, { name: evil, instructions: evil }), 'A', true, who, look),
       letterhead(who),
+      listPaper([evil], [[evil]]),
       cardPages([student], who, 'cover'),
       certificatePages([evil], { title: evil, body: evil, date: evil }, who, 'cover'),
       answerPage(exam(list, { name: evil }), 'data:,', who),
@@ -200,6 +202,8 @@ test('what the teacher types cannot break a printed page', () => {
   for (const html of [...pages, ...odd]) {
     assert.doesNotMatch(html, /<img src=x/)
     assert.doesNotMatch(html, /undefined|\[object/)
+    // A sign that is made safe twice comes out of the printer as '&amp;'.
+    assert.doesNotMatch(html, /&amp;(amp|lt|gt|quot|#39);/)
   }
 })
 test('stars and dots are drawn as lines, and sums stay as they are typed', () => {

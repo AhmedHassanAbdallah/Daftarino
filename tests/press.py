@@ -112,7 +112,11 @@ with sync_playwright() as pp:
  open_exam('شامل الترم الأول');click('الأسئلة');one=pages('long')
  assert one>1 and p.locator('.leaf .item').count()==44
  assert p.locator('.folio').last.inner_text()==f'{one} من {one}'
- click('خيارات الورقة');p.select_option('dialog [name=columns]','2');p.select_option('dialog [name=size]','small');p.locator('dialog summary').click()
+ # A drop-down box shows its arrow, and its line has room for the tails of Arabic letters.
+ boxes=lambda:p.eval_on_selector_all('select',"l=>l.filter(n=>n.offsetWidth).map(n=>{const s=getComputedStyle(n),line=parseFloat(s.lineHeight);return s.backgroundImage.includes('svg')&&line>=1.8*parseFloat(s.fontSize)&&n.clientHeight-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom)>=line-1})")
+ assert boxes()==[True],boxes()
+ click('خيارات الورقة');assert boxes()==[True]*4,boxes()
+ p.select_option('dialog [name=columns]','2');p.select_option('dialog [name=size]','small');p.locator('dialog summary').click()
  p.fill('dialog [name=title]','اختبار تجريبي للصف الثالث');p.fill('dialog [name=head0]','اختر الإجابة المناسبة');save()
  two=pages('long-columns')
  assert two<=one and p.locator('.leaf .item').count()==44 and p.locator('.leaf').first.locator('.fill').count()==2
@@ -163,6 +167,21 @@ with sync_playwright() as pp:
   }
   holder.remove();return bad}""")
  assert not flows,flows[:6]
+ # Class lists hold every column on paper: twelve exams with long names, a lesson on every day, and words that do not break.
+ p.evaluate("""async()=>{
+  const {letterhead,titled,listPaper,layoutPages,inks}=await import('./print.js'),names=['نور أحمد علي','عبد الرحمن محمد عبد العزيز السيد إبراهيم','ليلى حسام']
+  const holder=document.createElement('div');holder.id='lists';document.body.append(holder)
+  for(const [columns,name] of [[2,'شهر أكتوبر /40'],[12,'امتحان شامل على الوحدة الثانية /100'],[31,''],[12,'Comprehension-and-Vocabulary /20']])
+   holder.innerHTML+='<article class="sheet" style="break-after:page;'+inks('#503CE4')+'">'+letterhead({teacher:'أ. مريم'})+titled('كشف')+
+    listPaper(['الطالب','المتوسط',...Array(columns).fill(0).map((_,i)=>name||i+1)],Array(30).fill(0).map((_,i)=>[names[i%3],'74٪',...Array(columns).fill(name?'غائب':'✓')]))+'</article>'
+  await layoutPages(holder)
+  document.querySelector('#app').hidden=true}""")
+ p.emulate_media(media='print');p.set_viewport_size({'width':703,'height':1000})
+ lists=p.evaluate("""()=>[...document.querySelectorAll('#lists .sheet')].map(n=>{const a=n.getBoundingClientRect(),t=n.querySelector('table')
+  return {letters:Math.round(parseFloat(getComputedStyle(t).fontSize)*7.5)/10,lost:[...t.querySelectorAll('th,td')].filter(c=>{const b=c.getBoundingClientRect();return !b.width||b.left<a.left-1||b.right>a.right+1||c.scrollWidth>c.clientWidth+1}).length}})""")
+ assert [x['lost'] for x in lists]==[0]*4 and lists[0]['letters']==10 and min(x['letters'] for x in lists)>=6,lists
+ p.emulate_media(media='null');p.set_viewport_size({'width':390,'height':844});sheets('lists')
+ p.evaluate("()=>{document.querySelector('#lists').remove();document.querySelector('#app').hidden=false}")
  # Cards of the size of a bank card, ten on a page. The choice of a design stays.
  p.locator('nav button').last.click();click('تقارير وكارنيهات')
  p.locator('dialog[open] button',has_text='تالتة إعدادي').first.click()

@@ -153,6 +153,11 @@ public final class Smoke extends Instrumentation {
         "print-" + name + ".jpg");
   }
 
+  // Some pages ask for a group first.
+  private static final String GROUP =
+      "[...document.querySelectorAll('main .tile,dialog[open] button')]"
+          + ".filter(b=>b.innerText.includes('تالتة')).slice(0,1).forEach(b=>b.click())";
+
   /** Waits until the screen shows what the page holds now. */
   private void drawn() throws Exception {
     CountDownLatch shown = new CountDownLatch(1);
@@ -189,6 +194,32 @@ public final class Smoke extends Instrumentation {
 })()
 """);
     if (!page.equals("\"\"")) throw new AssertionError(where + " is wider than the phone: " + page);
+  }
+
+  /**
+   * The questions stand as far from each other on the paper as on the screen. A WebView that was
+   * never updated can move a line down where it believes that the paper ends.
+   */
+  private void even(android.graphics.Bitmap sheet, int number) throws Exception {
+    org.json.JSONArray lines = new org.json.JSONArray(js("questions(" + number + ")"));
+    double found = 0, before = 0;
+    for (int i = 0; i < lines.length(); i++) {
+      int right = (int) (lines.getJSONArray(i).getDouble(0) * sheet.getWidth());
+      double top = lines.getJSONArray(i).getDouble(1) * sheet.getHeight();
+      int hope = (int) Math.round(i == 0 ? top : found + top - before), y = hope - 4;
+      while (y < hope + 60 && !ink(sheet, right, y)) y++;
+      if (i > 0 && Math.abs(y - hope) > 3)
+        throw new AssertionError(
+            "question " + (i + 1) + " of sheet " + (number + 1) + " moved by " + (y - hope));
+      found = y;
+      before = top;
+    }
+  }
+
+  private static boolean ink(android.graphics.Bitmap sheet, int right, int y) {
+    for (int x = right - 45; x < right; x++)
+      if (android.graphics.Color.luminance(sheet.getPixel(x, y)) < .3) return true;
+    return false;
   }
 
   /**
@@ -233,6 +264,7 @@ public final class Smoke extends Instrumentation {
                   || picture.getPixel(picture.getWidth() - 4, foot)
                       == android.graphics.Color.WHITE))
             throw new AssertionError(name + ": sheet " + (i + 1) + " does not fill the paper");
+          if (name.equals("exam")) even(picture, i);
         }
       if (sheets.getPageCount() != pages)
         throw new AssertionError(
@@ -294,6 +326,11 @@ if(document.querySelector('nav')){tap('المزيد');tap('فتح التجربة
   .concat([...Array(6)].map((_,i)=>ask('مقالي','مع أحمد '+(250+i)+' جنيهًا، اشترى كتابين. كم يتبقى معه؟',[],2)));
  rows.push({...own,name:'أ. مريم حسن',specialty:'الرياضيات',center:'سنتر النور',contact:'01000000000'},
   {t:'exam',id:'print',name:'شهر أكتوبر',g:group.id,date:'2026-10-20',duration:60,instructions:'',max:38,models:{A:list}});
+ const students=[...new Set(rows.filter(r=>r.t==='member'&&r.g===group.id).map(r=>r.s))];
+ for(let k=0;k<11;k++){
+  const x={t:'exam',id:'marks'+k,name:['امتحان الوحدة','مراجعة سريعة','نصف الترم'][k%3]+' '+(k+1),g:group.id,date:'2026-11-'+(10+k),duration:30,instructions:'',max:20,published:true,models:{A:list.slice(0,1)}};
+  rows.push(x,...students.map((s,i)=>({t:'result',id:x.id+s,exam:x.id,s,g:group.id,max:20,total:11+(i*7+k*3)%9,status:'مرصود',marks:[]})));
+ }
  return Device.save('demo',JSON.stringify(rows),true)
 })()
 """);
@@ -306,6 +343,8 @@ if(document.querySelector('nav')){tap('المزيد');tap('فتح التجربة
 window.width=(node)=>{const r=document.createRange();r.selectNode(node);return r.getBoundingClientRect().width};
 window.onPaper=()=>width(document.querySelector('.leaf .item .text').firstChild)/document.querySelector('.leaf').getBoundingClientRect().width;
 window.onScreen=()=>width([...document.querySelectorAll('main button')].find(b=>b.innerText.includes('PDF')).lastChild);
+window.questions=(sheet)=>{const leaf=document.querySelectorAll('.leaf')[sheet],page=leaf.getBoundingClientRect();
+ return [...leaf.querySelectorAll('.choice .text')].map(n=>n.getBoundingClientRect()).map(r=>[(r.right-page.left)/page.width,(r.top-page.top)/page.height])};
 tap('المزيد');tap('الامتحانات');tap('شهر أكتوبر');tap('الأسئلة')
 """);
     String ready = "!!document.querySelector('.pages.ready')";
@@ -326,9 +365,7 @@ tap('المزيد');tap('الامتحانات');tap('شهر أكتوبر');tap('
     paper("exam", pages, false, true, true);
     print("exam", pages);
     js("tap('المزيد');tap('تقارير وكارنيهات')");
-    js(
-        "if([...document.querySelectorAll('main"
-            + " .tile')].some(b=>b.innerText.includes('تالتة')))tap('تالتة')");
+    js(GROUP);
     js("tap('شهادات');document.querySelector('dialog[open] form button.primary').click()");
     waitJs(ready + "&&!!document.querySelector('.award')");
     pages = Integer.parseInt(js("document.querySelectorAll('.leaf').length"));
@@ -340,6 +377,11 @@ tap('المزيد');tap('الامتحانات');tap('شهر أكتوبر');tap('
     waitJs(ready + "&&!!document.querySelector('.card')");
     paper("cards", 1, false, true, false);
     print("cards", 1);
+    js("tap('المزيد');tap('كشف الدرجات')");
+    js(GROUP);
+    waitJs("!!document.querySelector('.listPaper')");
+    drawn();
+    paper("marks", 1, false, false, false);
     js("tap('الحسابات');tap('إيصال 1 ')");
     waitJs("!!document.querySelector('.slip')");
     paper("receipt", 1, false, false, false);
