@@ -35,6 +35,8 @@ FAULTS="""function faults(){
   for(const box of leaf.querySelectorAll('.foot,.top,.rule,.grid3,.grid3>div,.plate,.who,.score,.cardTop,.cardMain,.cardEnd,.frame')) for(const n of box.children) if(!n.matches('.ghost')&&!holds(box,n)) bad.push((n.innerText||n.outerHTML).slice(0,60)+' leaves '+box.className)
   for(const n of leaf.querySelectorAll('.fill,.fit,.folio,.badge')) if(n.scrollHeight>n.clientHeight+2||n.scrollWidth>n.clientWidth+2) bad.push(n.className+' is cut: '+n.innerText)
   for(const n of leaf.querySelectorAll('.fill')) if(n.lastElementChild&&n.lastElementChild.matches('.keep')) bad.push('a heading alone at the foot')
+  // The dots of an Arabic letter reach below its line, so a box that cuts holds no words of its own.
+  for(const n of leaf.querySelectorAll('*')) if(getComputedStyle(n).overflowY!=='visible'&&(n.matches('.fit')||[...n.childNodes].some(x=>x.nodeType===3&&x.data.trim()))) bad.push('letters may lose their dots in '+n.className+': '+n.innerText)
  }
  return bad};"""
 def questions(rows,times=1):

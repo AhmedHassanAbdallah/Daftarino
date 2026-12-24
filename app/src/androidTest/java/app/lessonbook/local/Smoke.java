@@ -128,14 +128,30 @@ public final class Smoke extends Instrumentation {
     for (int i = 0; i < node.getChildCount(); i++) collect(node.getChild(i), text);
   }
 
-  private void picture(String name) throws Exception {
-    try (java.io.OutputStream file =
-        getTargetContext()
-            .openFileOutput("print-" + name + ".png", android.content.Context.MODE_PRIVATE)) {
-      getUiAutomation()
-          .takeScreenshot()
-          .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, file);
+  private void keep(android.graphics.Bitmap picture, String file) throws Exception {
+    try (java.io.OutputStream out =
+        getTargetContext().openFileOutput(file, android.content.Context.MODE_PRIVATE)) {
+      picture.compress(
+          file.endsWith("png")
+              ? android.graphics.Bitmap.CompressFormat.PNG
+              : android.graphics.Bitmap.CompressFormat.JPEG,
+          60,
+          out);
     }
+  }
+
+  /** The whole screen as a file, and a small copy of it for the log. */
+  private void picture(String name) throws Exception {
+    android.graphics.Bitmap all = null;
+    // Asked again for ten seconds, because the window may still be changing.
+    for (int i = 0; i < 20 && (all = getUiAutomation().takeScreenshot()) == null; i++)
+      Thread.sleep(500);
+    if (all == null) throw new AssertionError("Android gives no picture of " + name);
+    keep(all, "print-" + name + ".png");
+    keep(
+        android.graphics.Bitmap.createScaledBitmap(
+            all, all.getWidth() * 2 / 3, all.getHeight() * 2 / 3, true),
+        "print-" + name + ".jpg");
   }
 
   /** The number of sheets that Android's print window shows, or nothing yet. */
@@ -417,6 +433,10 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
       for (int i = 0; i < 120 && !"true".equals(js("!!window.backApp")); i++) Thread.sleep(1000);
       expect("!!window.backApp && !!window.crypto.subtle");
       if (printing) {
+        // The app keeps its screen out of pictures. This emulator holds nobody's data, and a person
+        // has to see the pages.
+        runOnMainSync(
+            () -> target.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE));
         printing();
         result.putString(
             "stream",

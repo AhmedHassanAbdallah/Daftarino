@@ -256,7 +256,7 @@ export const examHeads = (questions, lang) =>
     texts[lang].heads[p.type](Math.max(0, ...p.items.map((x) => x.q.options.length))),
   ])
 const line = (label, value = '') =>
-  '<div class="line"><b>' + e(label) + '</b><span>' + (value ? e(value) : '') + '</span></div>'
+  '<div class="line"><b>' + e(label) + '</b><span class="fit">' + (value ? e(value) : '') + '</span></div>'
 // The words of a paper that the teacher may change before printing.
 export function examWords(x, info, lang) {
   const t = texts[lang],
@@ -316,13 +316,13 @@ export function examPaper(x, code, key, info, look = {}) {
     total = num(x.max),
     phone = look.phone === false ? '' : info.contact,
     foot =
-      '<div class="foot"><b>' +
+      '<div class="foot"><b class="fit">' +
       e(info.teacher) +
       '</b><span class="folio" data-of="' +
       t.of +
       '" data-east="' +
       (east ? 1 : '') +
-      '"></span><b dir="ltr">' +
+      '"></span><b class="fit" dir="ltr">' +
       e(phone) +
       '</b></div>',
     fill = '<div class="fills">' + '<div class="fill"></div>'.repeat(columns) + '</div>',
@@ -364,7 +364,7 @@ export function examPaper(x, code, key, info, look = {}) {
     book:
       '<div class="top">' +
       logo +
-      '<div class="owner">' +
+      '<div class="owner fit">' +
       e(info.grade || info.group) +
       '</div><div class="tab">' +
       e(num(says.tab)) +
@@ -805,9 +805,11 @@ export async function layoutPages(root) {
     }
     // A long name takes a smaller size instead of losing its end.
     for (const n of box.querySelectorAll('.fit')) {
-      if (n.matches('.cardName') && n.scrollWidth > n.clientWidth + 1) n.classList.add('two')
-      for (let size = 95; size >= 45 && (n.scrollWidth > n.clientWidth + 1 || over(n)); size -= 5)
+      const long = () => n.scrollWidth > n.clientWidth + 1
+      if (n.matches('.cardName') && long()) n.classList.add('two')
+      for (let size = 95; size >= 45 && (long() || over(n)); size -= 5)
         n.style.fontSize = 'calc(var(--size) * ' + size / 100 + ')'
+      if (!long() && !over(n)) n.style.overflow = 'visible'
     }
     const pages = box.querySelectorAll('.leaf')
     pages.forEach((page, i) => {

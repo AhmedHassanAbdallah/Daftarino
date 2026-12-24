@@ -368,7 +368,7 @@
 }
 .line {
   display: flex;
-  align-items: flex-end;
+  align-items: baseline;
   min-width: 0;
 }
 .line b {
@@ -376,15 +376,17 @@
   font-weight: 700;
 }
 .line span {
+  --size: 1em;
   flex: 1;
   min-width: 0;
-  min-height: 1.5em;
   margin-inline-start: 2mm;
-  padding: 0 1mm;
+  padding: 0 1mm 0.14em;
   border-bottom: 0.45mm dotted #6a6785;
-  line-height: 1.35;
-  white-space: nowrap;
-  overflow: hidden;
+  line-height: 1.5;
+}
+/* An empty line stands as low as a filled one. */
+.line span:empty::before {
+  content: '\00a0';
 }
 .who {
   flex: none;
@@ -400,7 +402,7 @@
 }
 .pair .line {
   flex: 1;
-  padding: 0.9mm 0;
+  padding: 0.5mm 0;
 }
 .pair .line + .line {
   flex: 0.62;
@@ -443,11 +445,10 @@
   font-size: calc(10 * var(--pt));
 }
 .foot b {
+  --size: 1em;
   justify-self: start;
   max-width: 100%;
   font-weight: 800;
-  white-space: nowrap;
-  overflow: hidden;
 }
 .foot b:last-child {
   justify-self: end;
@@ -527,15 +528,14 @@
   object-fit: contain;
 }
 .d-book .owner {
+  --size: calc(11 * var(--pt));
   flex: 1;
   min-width: 0;
   color: var(--kd);
   font:
-    700 calc(11 * var(--pt)) / 1.6 NotoSans,
+    700 var(--size) / 1.6 NotoSans,
     Kufi,
     sans-serif;
-  white-space: nowrap;
-  overflow: hidden;
 }
 /* The same outline as the logo, lying on its side. */
 .tab {
@@ -629,7 +629,7 @@
   background: var(--kp);
 }
 .d-book .foot b {
-  padding: 0.2mm 4.5mm;
+  padding: 0.3mm 4.5mm 0.7mm;
   border-radius: 6mm;
   background: var(--ks);
   color: var(--kd);
@@ -1223,7 +1223,8 @@ html[dir='ltr'] .sheet .face b {
   min-height: 3em;
 }
 
-/* A line that must stay whole takes its size from here, and becomes smaller when it is too long. */
+/* A line that must stay whole takes its size from here, and becomes smaller when it is too long.
+   It is cut only until it is measured, because the dots of an Arabic letter reach below its line. */
 .fit {
   display: block;
   font-size: var(--size);
@@ -1539,6 +1540,7 @@ html[dir='ltr'] .sheet .face b {
   display: none;
 }
 .d-plain .cardTop {
+  height: 10.6mm;
   border-bottom: 0.3mm solid #111;
 }
 .d-plain .face .photo,
@@ -1572,7 +1574,10 @@ html[dir='ltr'] .sheet .face b {
   padding: 8mm 20mm 6mm;
   text-align: center;
 }
+/* The pale symbol lies behind the words. */
 .award .frame > * {
+  position: relative;
+  z-index: 1;
   max-width: 100%;
 }
 .award .ghost {
