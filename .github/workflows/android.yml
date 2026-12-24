@@ -38,6 +38,7 @@ jobs:
           python tests/privacy.py
           python tests/extended.py
           python tests/simple.py
+          python tests/daily.py
           python tests/profile.py
           python tests/fonts.py
           python tests/weekly.py

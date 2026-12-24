@@ -39,7 +39,7 @@ with sync_playwright() as pp:
  p.locator('button[aria-label="واتساب ولي أمر نور أحمد علي"]').click()
  assert 'نور أحمد علي' in p.evaluate('window.draft') and 'عمر أحمد' not in p.evaluate('window.draft')
  click('المجموعات');click('لائحة الشرف')
- assert '10 نقطة' in p.inner_text('body')
+ assert '10 نقاط' in p.inner_text('body')
  p.screenshot(path='/tmp/honor.png')
  click('المجموعات');click('صف جديد');setv('name','أولى إعدادي');save();setv('name','مجموعة أ');setv('price','300')
  dow=p.evaluate("new Date(document.querySelector('[name=first]').value+'T12:00:00Z').getUTCDay()")
@@ -56,7 +56,8 @@ with sync_playwright() as pp:
  assert 'باقي 70' in p.inner_text('body')
  p.wait_for_timeout(2700);p.screenshot(path='/tmp/pay.png')
  click('تسجيل الدفع');save();save()
- assert 'باقي 0' in p.inner_text('body')
+ paid=p.locator('main .tile',has_text='منى محمود').inner_text()
+ assert 'دفع 270' in paid and 'باقي' not in paid,paid
  click('المزيد');click('أرشيف الامتحانات');click('إضافة PDF')
  p.set_input_files('dialog input[type=file]','samples/exam.pdf');save()
  p.wait_for_selector('dialog[open]',state='hidden')

@@ -546,9 +546,8 @@ public class MainActivity extends Activity {
       runOnUiThread(
           () -> {
             try {
-              if (uri.equals("https://www.facebook.com/share/1EEHVLdMi2/")
-                  || uri.startsWith("https://wa.me/")
-                  || uri.startsWith("geo:"))
+              // WhatsApp, a lesson's online link or a map opens in its own app, after a tap.
+              if (uri.startsWith("https://") || uri.startsWith("geo:"))
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)));
               else if (uri.matches("tel:\\+?[0-9]{3,15}"))
                 // Opens the dialler with the number ready. The teacher places the call.

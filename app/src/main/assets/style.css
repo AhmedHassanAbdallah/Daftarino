@@ -769,6 +769,17 @@ button svg {
 .bill .bar {
   margin: 0 0 4px;
 }
+.bill .nameLink {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  justify-content: flex-start;
+  background: none;
+  color: var(--ink);
+  font-size: 1.02rem;
+  text-align: start;
+}
 .bill h3 {
   flex: 1;
   min-width: 0;
@@ -873,13 +884,18 @@ header strong {
   min-width: auto;
   flex-basis: auto;
 }
+@media (max-width: 375px) {
+  .classbar button {
+    padding-inline: 8px;
+  }
+  .classbar svg {
+    display: none;
+  }
+}
 @media (max-width: 340px) {
   .classbar button {
     font-size: 0.8rem;
     padding-inline: 4px;
-  }
-  .classbar svg {
-    display: none;
   }
 }
 .states,
@@ -990,7 +1006,7 @@ header strong {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
-  margin-block: 12px;
+  margin-block: 4px 16px;
 }
 .swatches button {
   border-radius: 50%;
@@ -998,6 +1014,9 @@ header strong {
   width: 48px;
   border: 3px solid var(--card);
   box-shadow: 0 0 0 1px var(--line);
+}
+.swatches button[aria-pressed='true'] {
+  box-shadow: 0 0 0 3px var(--ink);
 }
 .swatches button:focus {
   outline: 3px solid var(--ink);

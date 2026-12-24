@@ -48,7 +48,7 @@ export function answerSheet(exam, code) {
     n = qs.length
   check(
     n > 0 && n <= 24 && qs.every((q) => q.options.length >= 2 && q.options.length <= 5),
-    'القالب يدعم من ١ إلى ٢٤ سؤال اختيار، من ٢ إلى ٥ بدائل',
+    'القالب يدعم من 1 إلى 24 سؤال اختيار، من 2 إلى 5 بدائل',
   )
   let c = document.createElement('canvas')
   c.width = 1000

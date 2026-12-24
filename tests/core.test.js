@@ -116,7 +116,15 @@ test('failure atomicity, date, precision and access', () => {
   assert.ok(!allowed({ role: 'ولي أمر', children: ['A'] }, 'read', null, 'B'))
 })
 import { inventory, fulfill, partner } from '../app/src/main/assets/model.js'
-import { parseCSV, guessColumns, previewImport, seal, unseal, csv } from '../app/src/main/assets/files.js'
+import {
+  parseCSV,
+  guessColumns,
+  parseNames,
+  previewImport,
+  seal,
+  unseal,
+  csv,
+} from '../app/src/main/assets/files.js'
 test('20 copies, delivery, debt, return', () => {
   let b = base(),
     s = b.student('أ', 'g'),
@@ -675,6 +683,28 @@ test('columns are found by their titles or their contents, and old codes are kep
     ],
   )
   assert.equal(errors.length, 1)
+})
+test('a pasted list separates names from numbers however it is written', () => {
+  const line = (text) => parseNames(text)[0]
+  assert.deepEqual(line('1- أحمد محمد 01012345678'), ['أحمد محمد', '01012345678', ''])
+  assert.deepEqual(line('٢) منى حسام ٠١١١٢٣٤٥٦٧٨'), ['منى حسام', '01112345678', ''])
+  assert.deepEqual(line('3 سارة علي'), ['سارة علي', '', ''])
+  assert.deepEqual(line('5 01012345678 علي'), ['علي', '01012345678', ''])
+  assert.deepEqual(line('010 1234 5678 علي'), ['علي', '010 1234 5678', ''])
+  assert.deepEqual(line('كريم أشرف 0100'), ['كريم أشرف', '0100', ''])
+  assert.deepEqual(line('هدى\t01012345678\t01198765432'), ['هدى', '01012345678', '01198765432'])
+  assert.deepEqual(line('نور، 01012345678 / 01198765432'), ['نور', '01012345678', '01198765432'])
+  assert.deepEqual(line('علي +20 101 234 5678'), ['علي', '+20 101 234 5678', ''])
+  assert.deepEqual(line('علي +2 01012345678'), ['علي', '+2 01012345678', ''])
+  assert.deepEqual(line('2 01012345678 علي'), ['علي', '01012345678', ''])
+  assert.deepEqual(line('سلمى +966501234567'), ['سلمى', '+966501234567', ''])
+  assert.deepEqual(line('أحمد محمد 2'), ['أحمد محمد 2', '', ''])
+  assert.deepEqual(parseNames('\n  \n• محمود'), [['محمود', '', '']])
+  assert.equal(previewImport(parseNames('كريم أشرف 0100'), { name: 0, phone: 1 }, []).errors.length, 1)
+  assert.equal(
+    previewImport(parseNames('علي 010 1234 5678'), { name: 0, phone: 1 }, []).accepted[0].phone,
+    '01012345678',
+  )
 })
 test('a new student never takes a code that an imported one already has', () => {
   const b = base('شهري', 30000),

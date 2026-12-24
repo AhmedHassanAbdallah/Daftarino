@@ -233,6 +233,32 @@ export function sheet(bytes) {
     return a
   })
 }
+// One student per line: a name with the guardian's number, and the student's own after it if written.
+export function parseNames(text) {
+  const mobile = /(?<!\d)(?:(?:\+|00)?20?[\s-]?)?0?1[0125](?:[\s-]?\d){8}(?!\d)/g,
+    size = (x) => x.replace(/\D/g, '').length
+  return text
+    .split('\n')
+    .map((line) => {
+      const clean = digits(line)
+          .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+          // The place in the list is not part of the name or the number.
+          .replace(/^\s*[1-9]\d{0,2}\s*(?:[-.)•–:\\/]+\s*(?=\D|0|\+)|\s+(?=[^\d\s]|0\d{9}|\+))/, ''),
+        mobiles = clean.match(mobile) || [],
+        numbers = clean.match(/(?:\+|00)?\d[\d\s-]*\d/g) || [],
+        // A short number is kept as the phone, so the review points at it instead of adding it to the name.
+        phones = mobiles.length
+          ? mobiles.slice(0, 2)
+          : [numbers.find((x) => size(x) >= 7) || numbers.find((x) => size(x) >= 4) || '']
+      const name = phones
+        .reduce((left, x) => left.replace(x, ' '), clean)
+        .replace(/[\t,،;|/]+/g, ' ')
+        .replace(/^[\s•*–.-]+|[\s•–.:+-]+$/g, '')
+        .replace(/\s+/g, ' ')
+      return [name, phones[0], phones[1] || '']
+    })
+    .filter((x) => x[0] || x[1])
+}
 // Finds which column holds what, from its title first and then from what it contains.
 export function guessColumns(columns, rows) {
   const heads = columns.map((x) => norm(x || '')),

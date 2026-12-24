@@ -132,6 +132,11 @@ const lines = `اليوم|Today
 مدة الحصة بالدقائق|Lesson duration in minutes
 الفرع|Branch
 القاعة|Room
+رابط الحصة الأونلاين|Online lesson link
+افتح الحصة الأونلاين|Open online lesson
+ابعت الرابط|Send link
+الرابط لازم يبدأ بـ https://|The link must start with https://
+أونلاين|Online
 المدرس|Teacher
 طالب جديد|New student
 إضافة طالب|Add student
@@ -258,7 +263,7 @@ const lines = `اليوم|Today
 نسخة على Google Drive|Back up to Google Drive
 فتح Google Drive|Open Google Drive
 نسخة مشفّرة|Encrypted backup
-كلمة مرور • ٨ أحرف على الأقل|Password (8+ characters)
+كلمة مرور • 8 أحرف على الأقل|Password (8+ characters)
 التأكيد|Confirm password
 تضمين المرفقات والصور|Include attachments and photos
 اختيار مكان الحفظ|Choose destination
@@ -281,7 +286,7 @@ const lines = `اليوم|Today
 تراجع|Undo
 كل الصفوف|All grades
 أوائل الصفوف|Top students by grade
-أفضل ١٠ طلاب|Top 10 students
+أفضل 10 طلاب|Top 10 students
 مالك|Owner
 على هذا الجهاز|On this device
 دفترينو|Daftarino
@@ -388,7 +393,7 @@ const lines = `اليوم|Today
 حدّد وقت الحصة|Choose the time
 والجدول بيكمّل لوحده كل أسبوع|the schedule then continues every week
 غيّر من الأوقات الفاضية|Pick another free time
-راجع تاريخ البداية والمدة وعدد الأسابيع من ١ إلى ١٠٤|Check the start date, the length and the weeks (1 to 104)
+راجع تاريخ البداية والمدة وعدد الأسابيع من 1 إلى 104|Check the start date, the length and the weeks (1 to 104)
 اختر توقيت {}|Choose a time for {}
 الموعد محجوز|This time is taken
 كمّل المواعيد الأسبوعية|Continue the weekly times
@@ -398,7 +403,7 @@ const lines = `اليوم|Today
 اتحط في الجدول {}|Added to the schedule: {}
 إضافة للجدول|Add to the schedule
 المواعيد الحالية هتفضل زي ما هي|Current lessons stay as they are
-أدخل سنة البداية من ١٩٠٠ إلى ٢١٩٩|Enter a starting year from 1900 to 2199
+أدخل سنة البداية من 1900 إلى 2199|Enter a starting year from 1900 to 2199
 توجد مجموعة مطابقة في نفس السنة والترم|The same group exists in this year and term
 نسخ إعدادات المجموعات|Copy group settings
 هننسخ الاسم والتسعير والإعدادات فقط، بدون طلاب أو حصص أو مدفوعات.|Only the name, pricing and settings are copied: no students, lessons or payments.
@@ -406,7 +411,7 @@ const lines = `اليوم|Today
 السعر|Price
 إعدادات إضافية|More settings
 أقصى عدد للطلاب|Student limit
-١ للدرس الخاص|1 for a private lesson
+1 للدرس الخاص|1 for a private lesson
 الرئيسي|Main
 مدة الانتقال بالدقائق|Travel time in minutes
 لو حصة بدأت واتلغت تفضل محسوبة على الطالب|A lesson cancelled after it started is still charged
@@ -609,7 +614,7 @@ const lines = `اليوم|Today
 ضيف طلاب للمجموعة الأول|Add students to the group first
 إلغاء التسجيل|Clear the mark
 احسب الحصة عليه|Charge the lesson
-مشاركة +١|Participation +1
+مشاركة +1|Participation +1
 اتسجلت مشاركة لـ {}|Participation added for {}
 تسليم مذكرة|Hand over a booklet
 منح تعويض|Give a make-up
@@ -817,11 +822,11 @@ const lines = `اليوم|Today
 فارغ للإلغاء|leave empty to cancel
 يسري من|Applies from
 خصم ٪|Discount %
-١٠٠ للمنحة|100 for a scholarship
+100 للمنحة|100 for a scholarship
 خصم ثابت|Fixed discount
 حد الدين|Debt limit
 فارغ لتعطيله|leave empty to turn off
-النسبة بحد أقصى ١٠٠|The percentage cannot be over 100
+النسبة بحد أقصى 100|The percentage cannot be over 100
 انتظار|Waiting
 أول الانتظار|First in line
 استفسار جديد|New enquiry
@@ -862,7 +867,7 @@ const lines = `اليوم|Today
 الصفوف|Rows
 الأعمدة|Columns
 ممر بعد العمود|Aisle after column
-حتى ٥٠٠ مقعد|Up to 500 seats
+حتى 500 مقعد|Up to 500 seats
 امتحان عشوائي|Random exam seating
 راجع عدد المقاعد المتاحة|Check the number of free seats
 كشف المقاعد|Seat list
@@ -999,7 +1004,7 @@ const lines = `اليوم|Today
 تضمين أرقام الهواتف|Include phone numbers
 استيراد طلاب|Import students
 ملف CSV أو XLSX|CSV or XLSX file
-الحد ٥ ميجا|The limit is 5 MB
+الحد 5 ميجا|The limit is 5 MB
 لم يتم العثور على صفوف|No rows found
 عمود {}|Column {}
 مطابقة الأعمدة|Match the columns
@@ -1020,10 +1025,10 @@ const lines = `اليوم|Today
 السعة هتزيد علشان تكفي العدد|the student limit will be raised to fit
 اسم أو رقم مشابه موجود|A similar name or phone exists
 سطر|Line
-مثال: أحمد محمد 01012345678 — تقدر تنسخ القايمة من واتساب أو إكسل وتلصقها هنا.|Example: Ahmed Mohamed 01012345678 — copy the list from WhatsApp or Excel and paste it here.
+مثال: أحمد محمد 01012345678 — انسخ القايمة من واتساب أو إكسل والصقها. لو كتبت رقمين فالتاني للطالب.|Example: أحمد محمد 01012345678 — copy the list from WhatsApp or Excel and paste it here. If you write two numbers, the second is the student's.
 ذاكرة محدودة|Limited memory
-الحد ١٨٠ كيلوبايت للمرفق|the limit is 180 KB per attachment
-الحد ٢ ميجا للملف|The limit is 2 MB per file
+الحد 180 كيلوبايت للمرفق|the limit is 180 KB per attachment
+الحد 2 ميجا للملف|The limit is 2 MB per file
 اختر PNG أو JPEG أو WebP|Choose PNG, JPEG or WebP
 راجع كلمة المرور والتأكيد|Check the password and its confirmation
 اختر الدفتر الأساسي|Open the main ledger first
@@ -1034,7 +1039,7 @@ const lines = `اليوم|Today
 استبدال الدفتر|Replace the ledger
 صافي النقد {}|net cash {}
 {}. النسخة هتحل محل البيانات الحالية.|{}. The copy will replace the current data.
-اكتب من ٤ إلى ١٢ رقمًا|Enter 4 to 12 digits
+اكتب من 4 إلى 12 رقمًا|Enter 4 to 12 digits
 حسب الجهاز|Follow the device
 فاتح|Light
 غامق|Dark
@@ -1048,8 +1053,8 @@ const lines = `اليوم|Today
 كبير جدًا|Very large
 معاينة الخط|Font preview
 كشف حضور اليوم|Today's attendance
-حاضر ١٨|Present 18
-غائب ٢|Absent 2
+حاضر 18|Present 18
+غائب 2|Absent 2
 جنيه مصري|Egyptian pound
 ريال سعودي|Saudi riyal
 درهم إماراتي|UAE dirham
@@ -1075,7 +1080,7 @@ const lines = `اليوم|Today
 لا تغيّر عملة دفتر له أسعار أو حركات|A ledger with prices or entries keeps its currency
 حدّد دقيقة واحدة على الأقل للقفل|Set at least one minute for the lock
 عيّن رمز المالك قبل تفعيل البصمة|Set the owner PIN before using biometrics
-اختصر بيانات الطباعة إلى ٦٠ حرفًا لكل سطر|Keep printed details to 60 characters per line
+اختصر بيانات الطباعة إلى 60 حرفًا لكل سطر|Keep printed details to 60 characters per line
 حدّد يومًا واحدًا على الأقل|Set at least one day
 تظهر هذه البيانات على المطبوعات. اترك البيانات الخاصة فارغة.|These details appear on printed documents. Leave private ones empty.
 اترك الرمز فارغًا للاحتفاظ بالرمز الحالي.|Leave the PIN empty to keep the current one.
@@ -1188,10 +1193,10 @@ const lines = `اليوم|Today
 تصحيح OMR|Mark a sheet
 نسبة النجاح|Pass rate
 {}٪ من {}|{}% of {}
-أقل من ٢٥٪|Below 25%
-٢٥–٤٩|25–49
-٥٠–٧٤|50–74
-٧٥ فأكثر|75 and over
+أقل من 25٪|Below 25%
+25–49|25–49
+50–74|50–74
+75 فأكثر|75 and over
 أخطاء|Mistakes
 المؤقت|Timer
 مرصود|Marked
@@ -1275,7 +1280,7 @@ const lines = `اليوم|Today
 متابعة {}|Follow up {}
 غاب آخر {} حصص|Missed the last {} lessons
 غاب آخر حصتين|Missed the last 2 lessons
-أول غياب له من فترة|First absence in a while
+أول غياب من فترة|First absence in a while
 اتأخر {} مرات|Late {} times
 {} واجبات متسلمتش|{} homework not handed in
 آخر حضور مسجل {}|Last attendance {}
@@ -1458,12 +1463,12 @@ const lines = `اليوم|Today
 لم يُنقل|Not moved
 طباعة حرارية|Thermal print
 عرض الورق|Paper width
-٥٨ مم|58 mm
-٨٠ مم|80 mm
+58 مم|58 mm
+80 مم|80 mm
 استخدم PDF للإيصالات الطويلة|Use PDF for long receipts
 اختيار الطابعة|Choose the printer
 طابعات ESC/POS المتوافقة المقترنة فقط. تأكد من اسم الطابعة قبل الإرسال.|Paired ESC/POS printers only. Check the printer name before sending.
-اختر صورة JPG أو PNG أو WebP حتى ١٥ ميجابايت|Choose a JPG, PNG or WebP picture up to 15 MB
+اختر صورة JPG أو PNG أو WebP حتى 15 ميجابايت|Choose a JPG, PNG or WebP picture up to 15 MB
 تعذّر قراءة الصورة|The picture could not be read
 حساب جوجل اختياري. يظل رمز الدفتر مستقلًا.|A Google account is optional. The ledger PIN stays separate.
 بيانات المدرس|Teacher details
@@ -1495,7 +1500,7 @@ const lines = `اليوم|Today
 حذف الملف|Delete file
 احفظ امتحاناتك هنا للرجوع إليها في أي وقت|Keep your exams here to use them again
 زيادة {}|{} extra
-تسوية|Settle
+دفعة أو خصم للشهر ده|Payment or discount for this month
 الملف|File
 الحساب هنا لرسوم المجموعة بس، من غير المذكرات والعربون.|Group fees only, without booklets and deposits.
 رصيد دائن|In credit
@@ -1510,6 +1515,7 @@ const lines = `اليوم|Today
 تم حفظ التسوية|Settled
 حضر {} من {}|Attended {} of {}
 دفع {} من {}|Paid {} of {}
+دفع {}|Paid {}
 مصروفات {}|Expenses {}
 صافي {}|Net {}
 حركات {}|Entries {}

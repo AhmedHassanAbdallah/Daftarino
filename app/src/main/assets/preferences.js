@@ -60,7 +60,7 @@ export function privacyText(en) {
         ],
         [
           'Sharing and permissions',
-          'No advertising or analytics. You choose exports and communications. PDF, spreadsheets and shared copies may be unencrypted. A WhatsApp draft shares the number and message with WhatsApp. Device permissions support reminders, dictation, Bluetooth printing and system biometrics. Only the optional answer sheet tool can open an external camera app.',
+          'No advertising or analytics. You choose exports and communications. PDF, spreadsheets and shared copies may be unencrypted. A WhatsApp draft shares the number and message with WhatsApp. The call button opens the dialler with the number and you place the call. An online lesson link opens outside the app when you tap it. Device permissions support reminders, dictation, Bluetooth printing and system biometrics. Only the optional answer sheet tool can open an external camera app.',
         ],
         [
           'Retention and deletion',
@@ -82,7 +82,7 @@ export function privacyText(en) {
         ],
         [
           'المشاركة والأذونات',
-          'لا توجد إعلانات أو أدوات تتبّع. تحدد بنفسك الملفات والمستلمين. قد تكون ملفات الطباعة والجداول والنسخ المؤقتة غير مشفّرة. فتح مسودة واتساب يمرّر الرقم والنص إلى الخدمة. الأذونات الاختيارية للتنبيهات والإملاء والطباعة بالبلوتوث وقفل النظام. أداة ورقة الإجابة وحدها قد تفتح تطبيق تصوير خارجي.',
+          'لا توجد إعلانات أو أدوات تتبّع. تحدد بنفسك الملفات والمستلمين. قد تكون ملفات الطباعة والجداول والنسخ المؤقتة غير مشفّرة. فتح مسودة واتساب يمرّر الرقم والنص إلى الخدمة. زر الاتصال يفتح لوحة الهاتف بالرقم وأنت من يتصل، ورابط الحصة الأونلاين يفتح خارج التطبيق عند ضغطك عليه. الأذونات الاختيارية للتنبيهات والإملاء والطباعة بالبلوتوث وقفل النظام. أداة ورقة الإجابة وحدها قد تفتح تطبيق تصوير خارجي.',
         ],
         [
           'الاحتفاظ والحذف',
@@ -90,7 +90,7 @@ export function privacyText(en) {
         ],
       ]
   return (
-    '<small>14 December 2026</small>' + items.map(([h, t]) => '<h3>' + h + '</h3><p>' + t + '</p>').join('')
+    '<small>24 December 2026</small>' + items.map(([h, t]) => '<h3>' + h + '</h3><p>' + t + '</p>').join('')
   )
 }
 export function localize() {
