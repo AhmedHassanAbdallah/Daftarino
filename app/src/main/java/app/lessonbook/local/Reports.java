@@ -13,8 +13,9 @@ import org.json.*;
 
 final class Reports {
   private final Typeface face;
-  private final String teacher;
+  private final String teacher, details;
   private final Bitmap logo;
+  private final int ink, accent, soft;
   private PdfDocument pdf;
   private PdfDocument.Page page;
   private int y, number;
@@ -22,6 +23,10 @@ final class Reports {
   Reports(Context context, JSONObject data) throws JSONException {
     face = Typeface.createFromAsset(context.getAssets(), "Cairo.ttf");
     teacher = data.getString("teacher");
+    details = data.optString("details", "");
+    ink = Color.parseColor(data.optString("color", "#503CE4"));
+    accent = Color.parseColor(data.optString("accent", "#45E6BC"));
+    soft = blend(ink, 0.89f);
     String image = data.optString("logo", "");
     if (image.startsWith("data:image/")) {
       byte[] bytes = android.util.Base64.decode(image.substring(image.indexOf(',') + 1), 0);
@@ -29,27 +34,65 @@ final class Reports {
     } else logo = null;
   }
 
+  private static int blend(int color, float white) {
+    return Color.rgb(
+        Math.round(Color.red(color) * (1 - white) + 255 * white),
+        Math.round(Color.green(color) * (1 - white) + 255 * white),
+        Math.round(Color.blue(color) * (1 - white) + 255 * white));
+  }
+
+  /** The letterhead of the app: a spine with two rings and a round far side. */
   private void start() {
     if (page != null) pdf.finishPage(page);
     page = pdf.startPage(new PdfDocument.PageInfo.Builder(595, 842, ++number).create());
+    Canvas canvas = page.getCanvas();
     Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     p.setTypeface(face);
-    p.setTextSize(19);
-    p.setTextAlign(Paint.Align.RIGHT);
-    p.setColor(0xff503ce4);
-    Canvas canvas = page.getCanvas();
-    canvas.drawText(teacher, 550, 56, p);
-    if (logo != null) canvas.drawBitmap(logo, null, new Rect(45, 25, 85, 65), p);
-    canvas.drawRect(45, 75, 550, 78, p);
+    p.setColor(soft);
+    Path plate = new Path();
+    plate.addRoundRect(
+        new RectF(45, 28, 550, 84),
+        new float[] {28, 28, 4, 4, 4, 4, 28, 28},
+        Path.Direction.CW);
+    canvas.drawPath(plate, p);
+    p.setColor(ink);
+    canvas.drawRoundRect(new RectF(541, 28, 550, 84), 4, 4, p);
+    p.setColor(accent);
+    canvas.drawRoundRect(new RectF(536, 42, 555, 48), 3, 3, p);
+    canvas.drawRoundRect(new RectF(536, 64, 555, 70), 3, 3, p);
+    int right = 526;
+    if (logo != null) {
+      float scale = Math.min(42f / logo.getWidth(), 42f / logo.getHeight());
+      float w = logo.getWidth() * scale, h = logo.getHeight() * scale;
+      p.setFilterBitmap(true);
+      canvas.drawBitmap(logo, null, new RectF(right - w, 56 - h / 2, right, 56 + h / 2), p);
+      right -= w + 12;
+    }
+    line(canvas, teacher, right, details.isEmpty() ? 62 : 52, 17, ink);
+    if (!details.isEmpty()) line(canvas, details, right, 71, 10, 0xff4a4766);
+    p.setTextAlign(Paint.Align.CENTER);
     p.setTextSize(11);
-    canvas.drawText(Integer.toString(number), 300, 810, p);
-    y = 105;
+    p.setColor(ink);
+    canvas.drawText(Integer.toString(number), 297, 812, p);
+    y = 104;
+  }
+
+  /** One line that ends at the right edge, made smaller when it is too long. */
+  private void line(Canvas canvas, String text, int right, int base, int size, int color) {
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    p.setTypeface(face);
+    p.setColor(color);
+    p.setTextAlign(Paint.Align.RIGHT);
+    p.setTextSize(size);
+    float width = p.measureText(text), room = right - 80;
+    if (width > room) p.setTextSize(size * room / width);
+    canvas.drawText(text, right, base, p);
   }
 
   private void text(String line, int size) {
     TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     p.setTypeface(face);
-    p.setColor(0xff142f38);
+    p.setColor(size > 18 ? ink : 0xff1b1932);
     p.setTextSize(size);
     StaticLayout layout =
         StaticLayout.Builder.obtain(line, 0, line.length(), p, 505)
@@ -67,11 +110,12 @@ final class Reports {
 
   private void chart(int percent) {
     if (y + 18 > 785) start();
-    Paint p = new Paint();
-    p.setColor(0xffeceaff);
-    page.getCanvas().drawRect(45, y, 550, y + 7, p);
-    p.setColor(0xff503ce4);
-    page.getCanvas().drawRect(550 - 5.05f * percent, y, 550, y + 7, p);
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    p.setColor(soft);
+    page.getCanvas().drawRoundRect(new RectF(45, y, 550, y + 7), 4, 4, p);
+    p.setColor(ink);
+    if (percent > 0)
+      page.getCanvas().drawRoundRect(new RectF(550 - 5.05f * percent, y, 550, y + 7), 4, 4, p);
     y += 18;
   }
 

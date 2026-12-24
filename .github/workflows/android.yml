@@ -57,6 +57,7 @@ jobs:
           export CHROME="$(python -c 'from playwright.sync_api import sync_playwright;print(sync_playwright().start().chromium.executable_path)')"
           python tests/ui.py
           python tests/documents.py
+          python tests/press.py
           python tests/workflows.py
           python tests/privacy.py
           python tests/extended.py
@@ -113,6 +114,7 @@ jobs:
             bash tests/update.sh
             bash tests/android.sh
             bash tests/portable.sh "$(adb get-serialno)" save "$RUNNER_TEMP/teacher-fixture.lbk"
+            bash tests/print.sh build/print/android-14
       - name: Restore the encrypted test fixture on a separate Android installation
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -123,6 +125,14 @@ jobs:
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             bash tests/portable.sh "$(adb get-serialno)" restore "$RUNNER_TEMP/teacher-fixture.lbk"
+            bash tests/print.sh build/print/android-10
+      - name: Pictures of the print windows
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-print
+          path: build/print/
+          if-no-files-found: ignore
   release:
     needs: [key, verify]
     if: ${{ inputs.signed }}

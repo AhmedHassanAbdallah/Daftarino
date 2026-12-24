@@ -468,17 +468,29 @@ public class MainActivity extends Activity {
           });
     }
 
+    /** Receipts, reports and lists flow over the paper inside its margins. */
     @JavascriptInterface
     public void print(String name) {
+      print(name, PrintAttributes.MediaSize.ISO_A4, false);
+    }
+
+    /** Exams, cards and certificates are whole pages, standing or lying on their side. */
+    @JavascriptInterface
+    public void printPages(String name, boolean wide) {
+      PrintAttributes.MediaSize a4 = PrintAttributes.MediaSize.ISO_A4;
+      print(name, wide ? a4.asLandscape() : a4, true);
+    }
+
+    private void print(String name, PrintAttributes.MediaSize size, boolean whole) {
       runOnUiThread(
-          () ->
-              ((PrintManager) getSystemService(PRINT_SERVICE))
-                  .print(
-                      name,
-                      web.createPrintDocumentAdapter(name),
-                      new PrintAttributes.Builder()
-                          .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-                          .build()));
+          () -> {
+            PrintDocumentAdapter pages = web.createPrintDocumentAdapter(name);
+            ((PrintManager) getSystemService(PRINT_SERVICE))
+                .print(
+                    name,
+                    whole ? new WholePages(pages) : pages,
+                    new PrintAttributes.Builder().setMediaSize(size).build());
+          });
     }
 
     @JavascriptInterface

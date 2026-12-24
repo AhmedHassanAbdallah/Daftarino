@@ -1,0 +1,1823 @@
+/* Printed matter. Sizes are millimetres and points, so a page looks the same on a phone and on paper. */
+:root {
+  /* print.js makes the point smaller by as much as the phone enlarges its letters. */
+  --pt: 1pt;
+}
+.pages {
+  position: relative;
+  direction: ltr;
+  overflow: hidden;
+  visibility: hidden;
+}
+.pages.ready {
+  visibility: visible;
+}
+.leaves {
+  display: block;
+  cursor: zoom-in;
+}
+.leaves.zoom {
+  overflow-x: auto;
+  cursor: zoom-out;
+}
+.leaves.zoom .pages {
+  width: 210mm;
+}
+.leaf {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 210mm;
+  /* 1 mm shorter than A4: browsers round the paper down, and a page that is a hair too high prints a blank one. */
+  height: 296mm;
+  overflow: hidden;
+  background: white;
+  color: #1b1932;
+  font:
+    500 calc(11.5 * var(--pt)) / 1.6 NotoSans,
+    NotoArabic,
+    sans-serif;
+  transform: scale(var(--fit, 1));
+  transform-origin: 0 0;
+  margin-bottom: calc(296mm * (var(--fit, 1) - 1) + 4mm);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.leaf * {
+  box-sizing: border-box;
+}
+.leaf svg {
+  flex: none;
+}
+.leaf img {
+  max-height: none;
+  border-radius: 0;
+}
+.seal .body {
+  fill: var(--k);
+}
+.seal .rings {
+  fill: var(--ka);
+}
+.seal .vee {
+  stroke: white;
+}
+/* The number tag has the outline of the logo: a straight spine with two rings and a round side. */
+.badge {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 9mm;
+  height: 8.6mm;
+  margin-inline-end: 3mm;
+  background: var(--k);
+  color: white;
+  font:
+    700 calc(12.5 * var(--pt)) / 1 NotoSans,
+    Kufi,
+    sans-serif;
+}
+[dir='rtl'] .badge {
+  border-radius: 4.3mm 1.1mm 1.1mm 4.3mm;
+}
+[dir='ltr'] .badge {
+  border-radius: 1.1mm 4.3mm 4.3mm 1.1mm;
+}
+.badge::before,
+.badge::after {
+  content: '';
+  position: absolute;
+  width: 2.2mm;
+  height: 0.9mm;
+  border-radius: 1mm;
+  background: var(--ka);
+}
+[dir='rtl'] .badge::before,
+[dir='rtl'] .badge::after {
+  right: -1.1mm;
+}
+[dir='ltr'] .badge::before,
+[dir='ltr'] .badge::after {
+  left: -1.1mm;
+}
+.badge::before {
+  top: 2mm;
+}
+.badge::after {
+  bottom: 2mm;
+}
+
+/* Exam papers */
+.exam {
+  padding: 0 11mm;
+}
+.exam .title {
+  font:
+    700 calc(13 * var(--pt)) / 1.6 NotoSans,
+    Kufi,
+    sans-serif;
+  text-align: center;
+}
+.fills {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: 10mm;
+}
+.fill {
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 1.2mm;
+}
+.fill + .fill {
+  position: relative;
+}
+.fill > * + * {
+  padding-top: var(--air, 0);
+}
+.columns .head .grow {
+  font-size: calc(11 * var(--pt));
+}
+.columns .fills {
+  background: linear-gradient(var(--kl), var(--kl)) center / 0.25mm 96% no-repeat;
+}
+.head > div,
+.head {
+  display: flex;
+  align-items: center;
+}
+.head {
+  padding: 3mm 0 1.2mm;
+}
+.head .grow {
+  flex: 1;
+  min-width: 0;
+  color: var(--kd);
+  font:
+    700 calc(12.5 * var(--pt)) / 1.5 NotoSans,
+    Kufi,
+    sans-serif;
+}
+.worth {
+  color: var(--k);
+  white-space: nowrap;
+}
+.score {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 7.4mm;
+  margin-inline-start: 3mm;
+  border: 0.35mm solid var(--kl);
+  border-radius: 2mm;
+  overflow: hidden;
+  font-weight: 700;
+  font-size: calc(10.5 * var(--pt));
+  line-height: 1;
+}
+.score i {
+  width: 10mm;
+  height: 100%;
+  border-inline-end: 0.35mm solid var(--kl);
+}
+.score b {
+  min-width: 7mm;
+  padding: 0 1.4mm;
+  text-align: center;
+}
+.item {
+  display: flex;
+  padding: 0.9mm 0;
+}
+.no {
+  flex: none;
+  min-width: 7.4mm;
+  color: var(--k);
+  font-weight: 800;
+}
+.no::after,
+.options b::after {
+  content: '.';
+}
+.ask {
+  flex: 1;
+  min-width: 0;
+}
+.text {
+  overflow-wrap: break-word;
+  white-space: pre-line;
+}
+.text u {
+  font-weight: 800;
+  text-decoration-thickness: 0.4mm;
+  text-underline-offset: 0.8mm;
+}
+.points {
+  color: var(--k);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.options {
+  display: grid;
+  column-gap: 4mm;
+  font-weight: 650;
+}
+.options > div {
+  display: flex;
+  min-width: 0;
+}
+.options b {
+  flex: none;
+  min-width: 5mm;
+  margin-inline-end: 1.6mm;
+  color: var(--k);
+  font-weight: 800;
+}
+.options span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.options .right {
+  justify-self: start;
+  padding-inline-end: 3mm;
+  color: var(--kd);
+  background: var(--ks);
+  border-radius: 1.6mm;
+  box-shadow: 0 0 0 0.4mm var(--ks);
+}
+.gap {
+  display: inline-block;
+  min-width: 25mm;
+  margin: 0 1mm;
+  border-bottom: 0.45mm dotted #6a6785;
+  text-align: center;
+  line-height: 1.15;
+}
+.gap.wide {
+  min-width: 46mm;
+}
+.gap b {
+  color: var(--k);
+}
+.bracket {
+  margin-inline-start: 3mm;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.bracket b {
+  display: inline-block;
+  min-width: 9mm;
+  color: var(--k);
+  text-align: center;
+}
+.lines i {
+  display: block;
+  height: 8mm;
+  border-bottom: 0.45mm dotted #8a87a3;
+}
+.shot {
+  display: block;
+  max-width: 100%;
+  max-height: 58mm;
+  margin: 1.5mm 0;
+  object-fit: contain;
+}
+.answer {
+  margin-top: 0.8mm;
+  padding: 0.8mm 3mm;
+  background: var(--ks);
+  color: var(--kd);
+  border-radius: 1.6mm;
+  font-weight: 700;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+.why {
+  color: #5d5a77;
+  font-size: 0.88em;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+.end {
+  padding-top: 4mm;
+  color: var(--k);
+  text-align: center;
+  font:
+    700 calc(11 * var(--pt)) / 1.6 NotoSans,
+    Kufi,
+    sans-serif;
+}
+.note {
+  margin-top: 2.4mm;
+  padding: 1.2mm 4mm;
+  border-inline-start: 1.1mm solid var(--ka);
+  background: var(--kp);
+  font-size: calc(10.5 * var(--pt));
+  white-space: pre-line;
+}
+.banner {
+  align-self: center;
+  margin-top: 2.6mm;
+  padding: 0.8mm 8mm;
+  border-radius: 10mm;
+  background: var(--k);
+  color: white;
+  font:
+    700 calc(12 * var(--pt)) / 1.6 NotoSans,
+    Kufi,
+    sans-serif;
+}
+.model {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font:
+    700 calc(12 * var(--pt)) / 1.3 NotoSans,
+    Kufi,
+    sans-serif;
+}
+.model b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 9mm;
+  height: 9mm;
+  margin-inline-start: 2.4mm;
+  border: 0.7mm solid var(--k);
+  border-radius: 50%;
+  color: var(--k);
+  font:
+    800 calc(13 * var(--pt)) / 1 NotoSans,
+    sans-serif;
+}
+.again {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 7mm 0 1mm;
+  padding-bottom: 1.4mm;
+  border-bottom: 0.4mm solid var(--kl);
+  color: var(--kd);
+  font-size: calc(10 * var(--pt));
+}
+.line {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+}
+.line b {
+  flex: none;
+  font-weight: 700;
+}
+.line span {
+  flex: 1;
+  min-width: 0;
+  min-height: 1.5em;
+  margin-inline-start: 2mm;
+  padding: 0 1mm;
+  border-bottom: 0.45mm dotted #6a6785;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.who {
+  flex: none;
+  display: flex;
+  margin-top: 3mm;
+}
+.lineBox {
+  flex: 1;
+  min-width: 0;
+}
+.pair {
+  display: flex;
+}
+.pair .line {
+  flex: 1;
+  padding: 0.9mm 0;
+}
+.pair .line + .line {
+  flex: 0.62;
+  margin-inline-start: 6mm;
+}
+.total {
+  flex: none;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  width: 25mm;
+  margin-inline-start: 4mm;
+  text-align: center;
+}
+.total b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font:
+    800 calc(16 * var(--pt)) / 1 NotoSans,
+    sans-serif;
+}
+.total i {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  color: #8a87a3;
+  font:
+    600 calc(7.5 * var(--pt)) / 1.5 NotoSans,
+    NotoArabic,
+    sans-serif;
+}
+.foot {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 12mm;
+  margin: 3mm -11mm 0;
+  padding: 0 11mm;
+  font-size: calc(10 * var(--pt));
+}
+.foot b {
+  justify-self: start;
+  max-width: 100%;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.foot b:last-child {
+  justify-self: end;
+}
+.foot b:empty {
+  visibility: hidden;
+}
+.folio {
+  min-width: 13mm;
+  padding: 0.3mm 3.4mm;
+  background: var(--k);
+  color: white;
+  text-align: center;
+  font-weight: 800;
+}
+[dir='rtl'] .folio {
+  border-radius: 4mm 1mm 1mm 4mm;
+}
+[dir='ltr'] .folio {
+  border-radius: 1mm 4mm 4mm 1mm;
+}
+.exam.small {
+  font-size: calc(10 * var(--pt));
+  line-height: 1.5;
+}
+/* Used only when it saves a sheet of paper. */
+.exam.snug {
+  line-height: 1.42;
+}
+.exam.snug .item {
+  padding: 0.35mm 0;
+}
+.exam.snug .head {
+  padding-top: 1.6mm;
+}
+.exam.snug .lines i {
+  height: 7mm;
+}
+.exam.snug .end {
+  padding-top: 1.4mm;
+}
+.exam.large {
+  font-size: calc(13.5 * var(--pt));
+}
+.exam.large .lines i {
+  height: 9.5mm;
+}
+
+.answers {
+  align-items: center;
+  padding: 0 11mm;
+}
+.answers .again {
+  align-self: stretch;
+}
+.answers img {
+  width: 186mm;
+  height: 260.4mm;
+}
+
+/* Design 1: the framed page of an exam book. */
+.d-book .top {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 15mm;
+  margin: 0 -11mm 4mm;
+  padding: 0 11mm;
+  background: var(--kp);
+  border-bottom: 0.7mm solid var(--k);
+}
+.d-book .logo {
+  height: 11mm;
+  max-width: 26mm;
+  margin-inline-end: 3mm;
+  object-fit: contain;
+}
+.d-book .owner {
+  flex: 1;
+  min-width: 0;
+  color: var(--kd);
+  font:
+    700 calc(11 * var(--pt)) / 1.6 NotoSans,
+    Kufi,
+    sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+}
+/* The same outline as the logo, lying on its side. */
+.tab {
+  position: relative;
+  flex: none;
+  min-width: 46mm;
+  padding: 0.7mm 7mm;
+  background: var(--k);
+  color: white;
+  text-align: center;
+  font:
+    700 calc(11.5 * var(--pt)) / 1.65 NotoSans,
+    Kufi,
+    sans-serif;
+}
+[dir='rtl'] .tab {
+  border-radius: 5mm 1.4mm 1.4mm 5mm;
+}
+[dir='ltr'] .tab {
+  border-radius: 1.4mm 5mm 5mm 1.4mm;
+}
+.tab::before,
+.tab::after {
+  content: '';
+  position: absolute;
+  width: 3.4mm;
+  height: 1.2mm;
+  border-radius: 1mm;
+  background: var(--ka);
+}
+[dir='rtl'] .tab::before,
+[dir='rtl'] .tab::after {
+  right: -1.7mm;
+}
+[dir='ltr'] .tab::before,
+[dir='ltr'] .tab::after {
+  left: -1.7mm;
+}
+.tab::before {
+  top: 2mm;
+}
+.tab::after {
+  bottom: 2mm;
+}
+.grid3 {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 0.86fr 1fr;
+  border: 0.55mm solid var(--kd);
+  border-radius: 2.6mm;
+  overflow: hidden;
+  background: var(--kd);
+  grid-gap: 0.4mm;
+  font-weight: 700;
+}
+.grid3 > div {
+  display: flex;
+  align-items: center;
+  min-height: 8.6mm;
+  padding: 0.6mm 4mm;
+  background: white;
+  line-height: 1.45;
+}
+.grid3 .model {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  padding: 0;
+}
+.grid3 .title {
+  grid-column: 1 / 4;
+  justify-content: center;
+  min-height: 10mm;
+  background: var(--ks);
+  color: var(--kd);
+}
+.d-book .lineBox,
+.d-book .total {
+  border: 0.55mm solid var(--kd);
+  border-radius: 2.6mm;
+}
+.d-book .lineBox {
+  padding: 2mm 5mm 3mm;
+}
+.d-book .total b {
+  border-bottom: 0.4mm solid var(--kd);
+  background: var(--ks);
+  color: var(--kd);
+  border-radius: 2mm 2mm 0 0;
+}
+.d-book .foot {
+  background: var(--kp);
+}
+.d-book .foot b {
+  padding: 0.2mm 4.5mm;
+  border-radius: 6mm;
+  background: var(--ks);
+  color: var(--kd);
+}
+
+/* Design 2: a coloured cover with the outline of the logo. */
+.exam.d-cover .plate {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 43mm;
+  margin: 0 -11mm;
+  padding: 8mm 15mm 7mm;
+  overflow: hidden;
+  background: linear-gradient(115deg, var(--k), var(--kd));
+  color: white;
+}
+.exam.d-cover[dir='rtl'] .plate {
+  border-radius: 0 0 0 22mm;
+}
+.exam.d-cover[dir='ltr'] .plate {
+  border-radius: 0 0 22mm 0;
+}
+.exam.d-cover .ghost {
+  position: absolute;
+  top: -28mm;
+  width: 96mm;
+  height: 96mm;
+  opacity: 0.09;
+}
+.exam.d-cover[dir='rtl'] .ghost {
+  left: -8mm;
+}
+.exam.d-cover[dir='ltr'] .ghost {
+  right: -8mm;
+}
+.exam.d-cover .ghost path {
+  fill: white;
+}
+.exam.d-cover .ghost .vee {
+  fill: none;
+  stroke: var(--kd);
+}
+.exam.d-cover .plate .grow {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.exam.d-cover .plate .title {
+  padding: 0.6mm 0 2mm;
+  text-align: start;
+  font-size: calc(16.5 * var(--pt));
+  line-height: 1.5;
+}
+.exam.d-cover .logo {
+  position: relative;
+  flex: none;
+  width: 24mm;
+  height: 24mm;
+  margin-inline-end: 5mm;
+  padding: 1.4mm;
+  border-radius: 4mm;
+  background: white;
+  object-fit: contain;
+}
+.exam.d-cover .over {
+  color: var(--ka);
+  font-size: calc(11 * var(--pt));
+  font-weight: 700;
+}
+.chips span {
+  display: inline-block;
+  margin-inline-end: 2mm;
+  padding: 0.3mm 3.6mm;
+  border: 0.3mm solid rgba(255, 255, 255, 0.55);
+  border-radius: 6mm;
+  font-size: calc(9.5 * var(--pt));
+  font-weight: 700;
+}
+.exam.d-cover .plate .model {
+  position: relative;
+  flex: none;
+  flex-direction: column;
+  width: 30mm;
+  height: 28mm;
+  margin-inline-start: 6mm;
+  background: white;
+  color: var(--kd);
+  font-size: calc(10.5 * var(--pt));
+}
+.exam.d-cover[dir='rtl'] .plate .model {
+  border-radius: 14mm 3mm 3mm 14mm;
+}
+.exam.d-cover[dir='ltr'] .plate .model {
+  border-radius: 3mm 14mm 14mm 3mm;
+}
+.exam.d-cover .plate .model b {
+  width: auto;
+  height: auto;
+  margin: 1mm 0 0;
+  border: 0;
+  font-size: calc(25 * var(--pt));
+}
+.exam.d-cover .plate .model::before,
+.exam.d-cover .plate .model::after {
+  content: '';
+  position: absolute;
+  width: 5mm;
+  height: 2mm;
+  border-radius: 2mm;
+  background: var(--ka);
+}
+.exam.d-cover[dir='rtl'] .plate .model::before,
+.exam.d-cover[dir='rtl'] .plate .model::after {
+  right: -2.4mm;
+}
+.exam.d-cover[dir='ltr'] .plate .model::before,
+.exam.d-cover[dir='ltr'] .plate .model::after {
+  left: -2.4mm;
+}
+.exam.d-cover .plate .model::before {
+  top: 6.5mm;
+}
+.exam.d-cover .plate .model::after {
+  bottom: 6.5mm;
+}
+.exam.d-cover .who {
+  margin-top: 4mm;
+}
+.exam.d-cover .lineBox {
+  padding: 1.6mm 5mm 2.6mm;
+  background: var(--kp);
+  border-radius: 3mm;
+}
+.exam.d-cover .total {
+  border-radius: 3mm;
+  background: var(--ks);
+  color: var(--kd);
+}
+.exam.d-cover .total b {
+  border-bottom: 0.4mm solid white;
+}
+.exam.d-cover .head {
+  margin-top: 1.4mm;
+  padding: 0;
+  background: var(--ks);
+  border-radius: 4.3mm;
+}
+.exam.d-cover .head .grow {
+  padding: 0.4mm 0;
+}
+.exam.d-cover .head + .item {
+  margin-top: 1.4mm;
+}
+.exam.d-cover .score {
+  margin-inline-end: 1mm;
+  height: 6.8mm;
+  border: 0;
+  background: white;
+  border-radius: 3.6mm;
+}
+.exam.d-cover,
+.d-cover.award {
+  --edge: var(--kd);
+}
+.exam.d-book {
+  --edge: var(--kp);
+}
+.exam.d-cover .foot {
+  height: 13mm;
+  background: var(--kd);
+  color: white;
+}
+.exam.d-cover .folio {
+  background: var(--ka);
+  color: #14112e;
+}
+
+/* Design 3: outlines only, made to be photocopied. */
+.d-plain {
+  --k: #111;
+  --kd: #111;
+  --kl: #777;
+  --ks: white;
+  --kp: white;
+  --ka: #111;
+  color: #111;
+}
+.d-plain .rule {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin-top: 9mm;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.d-plain .rule > div:last-child {
+  text-align: end;
+}
+.d-plain > .title {
+  margin-top: 2mm;
+  padding: 1mm 0;
+  border-top: 0.6mm solid #111;
+  border-bottom: 0.25mm solid #111;
+}
+.d-plain .lineBox {
+  padding-bottom: 1mm;
+}
+.d-plain .total {
+  border: 0.4mm solid #111;
+  border-radius: 1.6mm;
+}
+.d-plain .total b {
+  border-bottom: 0.3mm solid #111;
+}
+.d-plain .badge {
+  border: 0.55mm solid #111;
+  background: white;
+  color: #111;
+}
+.d-plain .badge::before,
+.d-plain .badge::after {
+  background: #111;
+}
+.d-plain .head {
+  border-bottom: 0.25mm solid #999;
+  padding-bottom: 0.8mm;
+}
+.d-plain .banner {
+  border: 0.5mm solid #111;
+  background: white;
+  color: #111;
+}
+.d-plain .answer,
+.d-plain .options .right {
+  outline: 0.35mm solid #111;
+}
+.d-plain .folio {
+  border: 0.4mm solid #111;
+  background: white;
+  color: #111;
+}
+.d-plain .rule .logo,
+.d-plain .logo {
+  max-height: 14mm;
+}
+.d-plain .foot {
+  height: 10mm;
+  margin: 3mm 0 3mm;
+  padding: 0;
+  border-top: 0.25mm solid #111;
+}
+
+/* Receipts, reports and lists: they read well on a phone and flow over A4 pages. */
+.sheet {
+  font-size: 0.95rem;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.sheet h3 {
+  color: var(--kd);
+}
+.sheet table {
+  margin: 0.8em 0;
+}
+.sheet th {
+  background: var(--k);
+  color: white;
+  border-bottom: 0;
+  font-weight: 700;
+}
+html[dir='rtl'] .sheet th:first-child,
+html[dir='ltr'] .sheet th:last-child {
+  border-radius: 0 0.5em 0.5em 0;
+}
+html[dir='rtl'] .sheet th:last-child,
+html[dir='ltr'] .sheet th:first-child {
+  border-radius: 0.5em 0 0 0.5em;
+}
+.sheet td {
+  border-bottom-color: var(--ks);
+}
+.sheet tbody tr:nth-child(even) td {
+  background: var(--kp);
+}
+.sheet .gridSheet th:first-child {
+  background: var(--k);
+}
+.sheet .gridSheet tbody tr:nth-child(even) td:first-child {
+  background: var(--kp);
+}
+.sheet tr {
+  break-inside: avoid;
+}
+.letter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0.7em 1.9em;
+  background: var(--ks);
+  color: var(--kd);
+  break-inside: avoid;
+}
+html[dir='rtl'] .letter {
+  border-radius: 3.4em 0.4em 0.4em 3.4em;
+}
+html[dir='ltr'] .letter {
+  border-radius: 0.4em 3.4em 3.4em 0.4em;
+}
+.letter .spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0.8em;
+  background: var(--k);
+}
+.letter .ring {
+  position: absolute;
+  width: 1.7em;
+  height: 0.55em;
+  border-radius: 1em;
+  background: var(--ka);
+}
+html[dir='rtl'] .letter .spine {
+  right: 0;
+  border-radius: 0 0.4em 0.4em 0;
+}
+html[dir='ltr'] .letter .spine {
+  left: 0;
+  border-radius: 0.4em 0 0 0.4em;
+}
+html[dir='rtl'] .letter .ring {
+  right: -0.45em;
+}
+html[dir='ltr'] .letter .ring {
+  left: -0.45em;
+}
+.letter .ring {
+  top: 27%;
+}
+.letter .ring + .ring {
+  top: auto;
+  bottom: 27%;
+}
+.letter > img,
+.letter > svg {
+  flex: none;
+  width: 3.7em;
+  height: 3.7em;
+  margin-inline-end: 1em;
+  border-radius: 0.5em;
+  object-fit: contain;
+}
+.letter .grow {
+  min-width: 0;
+}
+.letter h2 {
+  margin: 0;
+  color: var(--kd);
+  font-size: 1.3em;
+  line-height: 1.5;
+}
+.letter .grow > div {
+  font-size: 0.88em;
+  font-weight: 600;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+.docTitle {
+  display: flex;
+  align-items: center;
+  margin: 1em 0;
+  text-align: center;
+  font-size: 1.15em;
+  break-after: avoid;
+}
+.docTitle span {
+  padding: 0 0.8em;
+}
+.docTitle::before,
+.docTitle::after {
+  content: '';
+  flex: 1;
+  height: 0.12em;
+  border-radius: 1em;
+  background: var(--kl);
+}
+.slip {
+  position: relative;
+}
+.slipHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 1em;
+  padding-inline-start: 0.5em;
+}
+.slipHead span {
+  font-size: 0.92em;
+  font-weight: 600;
+}
+.sheet .tab {
+  min-width: 0;
+  margin: 0.2em 0;
+  padding: 0.15em 1.6em;
+  font-size: 1.05em;
+}
+.sheet .tab::before,
+.sheet .tab::after {
+  width: 0.9em;
+  height: 0.3em;
+}
+html[dir='rtl'] .sheet .tab {
+  border-radius: 1.2em 0.3em 0.3em 1.2em;
+}
+html[dir='ltr'] .sheet .tab {
+  border-radius: 0.3em 1.2em 1.2em 0.3em;
+}
+html[dir='rtl'] .sheet .tab::before,
+html[dir='rtl'] .sheet .tab::after {
+  right: -0.45em;
+}
+html[dir='ltr'] .sheet .tab::before,
+html[dir='ltr'] .sheet .tab::after {
+  left: -0.45em;
+}
+.sheet .tab::before {
+  top: 27%;
+}
+.sheet .tab::after {
+  bottom: 27%;
+}
+.net {
+  display: flex;
+  align-items: center;
+  margin: 0.8em 0;
+  padding: 0.5em 1.1em;
+  border-radius: 0.8em;
+  background: var(--ks);
+  color: var(--kd);
+  font-weight: 700;
+  break-inside: avoid;
+}
+.net b {
+  font-size: 1.35em;
+}
+.slipFoot {
+  display: flex;
+  align-items: flex-end;
+}
+.sign {
+  flex: none;
+  width: 9.5em;
+  min-height: 3.4em;
+  text-align: center;
+  border-bottom: 1px dotted #6a6785;
+}
+.sign img {
+  display: block;
+  height: 2.8em;
+  margin: 0 auto;
+  object-fit: contain;
+}
+.copy {
+  display: block;
+  margin-top: 0.4em;
+  color: var(--k);
+  font-weight: 700;
+}
+.sheet .onPaper {
+  display: none;
+}
+.about {
+  display: flex;
+  align-items: center;
+  margin: 0.4em 0 1em;
+  padding: 0 0.4em;
+  break-inside: avoid;
+}
+.about h2 {
+  margin: 0;
+  color: var(--kd);
+}
+.about .spell > * {
+  display: inline-block;
+  margin-inline-end: 0.9em;
+}
+.about .face {
+  width: 5.2em;
+  height: 5.2em;
+  margin-inline-end: 1.1em;
+}
+.sheet .face .photo,
+.sheet .face b {
+  border: 0;
+  background: var(--ks);
+}
+html[dir='rtl'] .sheet .face .photo,
+html[dir='rtl'] .sheet .face b {
+  border-radius: 2.6em 0.4em 0.4em 2.6em;
+}
+html[dir='ltr'] .sheet .face .photo,
+html[dir='ltr'] .sheet .face b {
+  border-radius: 0.4em 2.6em 2.6em 0.4em;
+}
+.sheet .face b {
+  font-size: 2em;
+  border-radius: 1.3em;
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-gap: 0.6em;
+  break-inside: avoid;
+}
+.figures > div {
+  padding: 0.6em 0.7em;
+  border-radius: 0.8em;
+  background: var(--kp);
+  border: 1px solid var(--ks);
+}
+.figures b {
+  display: block;
+  color: var(--k);
+  font-size: 1.35em;
+  line-height: 1.5;
+}
+.figures small {
+  display: block;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+.bar100 {
+  height: 0.5em;
+  margin: 0.25em 0;
+  border-radius: 1em;
+  background: var(--ks);
+  overflow: hidden;
+}
+.bar100 i {
+  display: block;
+  height: 100%;
+  border-radius: 1em;
+  background: var(--k);
+}
+.block {
+  margin-top: 0.8em;
+}
+.block h3 {
+  margin: 0 0 0.3em;
+  break-after: avoid;
+}
+.block p {
+  margin: 0;
+  white-space: pre-line;
+}
+.examRow {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 5em;
+  grid-gap: 0.8em;
+  align-items: center;
+  padding: 0.35em 0;
+  border-bottom: 1px solid var(--ks);
+  break-inside: avoid;
+}
+.examRow small {
+  display: block;
+}
+.examRow > b {
+  color: var(--k);
+  text-align: end;
+}
+.block.plan {
+  padding: 0.7em 1em;
+  border-inline-start: 0.3em solid var(--ka);
+  border-radius: 0.4em;
+  background: var(--kp);
+  break-inside: avoid;
+}
+.sheet .signs {
+  break-before: avoid;
+  margin-top: 1.1em;
+  grid-template-columns: 1fr 1fr 1fr;
+  text-align: center;
+  break-inside: avoid;
+}
+.sheet .signs b {
+  min-height: 3em;
+}
+
+/* A line that must stay whole takes its size from here, and becomes smaller when it is too long. */
+.fit {
+  display: block;
+  font-size: var(--size);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Student cards, 85.6 × 54 mm like a bank card. */
+.cards {
+  display: grid;
+  grid-template-columns: 85.6mm 85.6mm;
+  grid-auto-rows: 54mm;
+  align-content: start;
+  justify-content: center;
+  grid-gap: 3mm 6mm;
+  padding-top: 7.5mm;
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 3.4mm 4.4mm 0;
+  border-radius: 3.2mm;
+  outline: 0.2mm dashed #a7a4bd;
+  background: white;
+  color: #1b1932;
+  font-size: calc(7.5 * var(--pt));
+  line-height: 1.5;
+}
+.card > * {
+  position: relative;
+}
+.card .ghost {
+  position: absolute;
+  top: -9mm;
+  width: 50mm;
+  height: 50mm;
+  opacity: 0.1;
+}
+.card .ghost .rings {
+  display: none;
+}
+.cards[dir='rtl'] .ghost {
+  left: -9mm;
+}
+.cards[dir='ltr'] .ghost {
+  right: -9mm;
+}
+.cardTop {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 9.6mm;
+}
+.cardTop img,
+.cardTop svg {
+  flex: none;
+  width: 9.6mm;
+  height: 9.6mm;
+  margin-inline-end: 2.4mm;
+  object-fit: contain;
+}
+.cardTop b {
+  --size: calc(10 * var(--pt));
+  font-family: NotoSans, Kufi, sans-serif;
+  font-weight: 700;
+  line-height: 1.55;
+}
+.cardTop small {
+  --size: calc(6.8 * var(--pt));
+  font-weight: 600;
+  line-height: 1.5;
+}
+.cardMain {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+}
+.cardMain .grow,
+.cardTop .grow {
+  flex: 1;
+  min-width: 0;
+}
+.face {
+  position: relative;
+  flex: none;
+  display: flex;
+  width: 20mm;
+  height: 20.5mm;
+  margin-inline-end: 4mm;
+}
+.face::before,
+.face::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  width: 3.4mm;
+  height: 1.3mm;
+  border-radius: 1mm;
+  background: var(--ka);
+}
+[dir='rtl'] .face::before,
+[dir='rtl'] .face::after {
+  right: -1.5mm;
+}
+[dir='ltr'] .face::before,
+[dir='ltr'] .face::after {
+  left: -1.5mm;
+}
+.face::before {
+  top: 4.6mm;
+}
+.face::after {
+  bottom: 4.6mm;
+}
+.face .photo,
+.face b {
+  width: 100%;
+  height: 100%;
+  border: 0.7mm solid white;
+  background: white;
+  object-fit: cover;
+}
+.face b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--k);
+  font:
+    700 calc(25 * var(--pt)) / 1 NotoSans,
+    Kufi,
+    sans-serif;
+}
+[dir='rtl'] .face .photo,
+[dir='rtl'] .face b {
+  border-radius: 10mm 2mm 2mm 10mm;
+}
+[dir='ltr'] .face .photo,
+[dir='ltr'] .face b {
+  border-radius: 2mm 10mm 10mm 2mm;
+}
+.cardName {
+  --size: calc(13.5 * var(--pt));
+  font-family: NotoSans, Kufi, sans-serif;
+  font-weight: 700;
+  line-height: 1.6;
+}
+.cardName.two {
+  --size: calc(10.8 * var(--pt));
+  max-height: 3em;
+  line-height: 1.5;
+  white-space: normal;
+}
+.cardMain small {
+  --size: calc(7.8 * var(--pt));
+  font-weight: 600;
+  line-height: 1.55;
+}
+.cardTags {
+  margin-top: 1mm;
+}
+.cardTags span {
+  display: inline-block;
+  margin-inline-end: 1.4mm;
+  padding: 0.25mm 2.4mm;
+  border-radius: 4mm;
+  font-size: calc(8 * var(--pt));
+  font-weight: 800;
+}
+.card .bars {
+  flex: none;
+  max-width: none;
+  width: 85.6mm;
+  border-radius: 0;
+  height: 12mm;
+  margin: 0 -4.4mm;
+  background: white;
+}
+.cardEnd {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 7.4mm;
+  margin: 0 -4.4mm;
+  padding: 0 4.4mm;
+  font-size: calc(8 * var(--pt));
+}
+.cardEnd span {
+  --size: calc(7.2 * var(--pt));
+  flex: 1;
+  min-width: 0;
+  margin-inline-end: 3mm;
+  font-weight: 600;
+}
+.cardEnd b {
+  font-weight: 800;
+}
+.d-cover .card {
+  background: linear-gradient(115deg, var(--k), var(--kd));
+  color: white;
+}
+.d-cover .cardTop img {
+  padding: 0.7mm;
+  border-radius: 2mm;
+  background: white;
+}
+.d-cover .cardTop .body {
+  fill: white;
+}
+.d-cover .cardTop .vee {
+  stroke: var(--k);
+}
+.d-cover .card .ghost path {
+  fill: white;
+}
+.d-cover .card .ghost .vee {
+  fill: none;
+  stroke: var(--kd);
+}
+.d-cover .cardTop small,
+.d-cover .cardMain small {
+  color: var(--kl);
+}
+.d-cover .cardTags span {
+  background: rgba(255, 255, 255, 0.18);
+}
+.d-cover .cardTags .cardNo {
+  background: var(--ka);
+  color: #14112e;
+}
+.d-cover .cardEnd {
+  background: white;
+  color: var(--kd);
+}
+/* The card as a notebook: a coloured spine with the two rings. */
+.d-book .card {
+  padding-inline-start: 11mm;
+  background: white;
+}
+.d-book .card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6.4mm;
+  background: var(--k);
+}
+.cards[dir='rtl'].d-book .card::before {
+  right: 0;
+}
+.cards[dir='ltr'].d-book .card::before {
+  left: 0;
+}
+.d-book .cardTop {
+  height: 11mm;
+  border-bottom: 0.35mm solid var(--kl);
+}
+.d-book .cardTop b,
+.d-book .cardName {
+  color: var(--kd);
+}
+.d-book .cardTop small,
+.d-book .cardMain small {
+  color: #5a5775;
+}
+.d-book .face {
+  height: 18.6mm;
+}
+.d-book .face::before,
+.d-book .face::after {
+  width: 5.4mm;
+  height: 1.7mm;
+}
+.cards[dir='rtl'].d-book .face::before,
+.cards[dir='rtl'].d-book .face::after {
+  right: -7.4mm;
+}
+.cards[dir='ltr'].d-book .face::before,
+.cards[dir='ltr'].d-book .face::after {
+  left: -7.4mm;
+}
+.d-book .face .photo,
+.d-book .face b {
+  border-color: var(--ks);
+  background: var(--ks);
+}
+.d-book .cardTags span {
+  background: var(--ks);
+  color: var(--kd);
+}
+.d-book .cardTags .cardNo {
+  background: var(--k);
+  color: white;
+}
+.d-book .cardEnd,
+.d-book .bars {
+  margin-inline-start: -4.6mm;
+}
+.d-book .cardEnd {
+  background: var(--kp);
+  color: var(--kd);
+}
+.d-book .card .bars {
+  width: 79.2mm;
+}
+.d-plain .card {
+  outline: 0.35mm solid #111;
+}
+.d-plain .ghost {
+  display: none;
+}
+.d-plain .cardTop {
+  border-bottom: 0.3mm solid #111;
+}
+.d-plain .face .photo,
+.d-plain .face b {
+  border: 0.4mm solid #111;
+}
+.d-plain .cardTags span {
+  border: 0.3mm solid #111;
+}
+.d-plain .cardEnd {
+  border-top: 0.3mm solid #111;
+}
+
+/* Certificates on a landscape page */
+.leaf.wide {
+  width: 297mm;
+  height: 209mm;
+  margin-bottom: calc(209mm * (var(--fit, 1) - 1) + 4mm);
+}
+.award {
+  padding: 13mm 15mm;
+  background: white;
+}
+.award .frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8mm 20mm 6mm;
+  text-align: center;
+}
+.award .frame > * {
+  max-width: 100%;
+}
+.award .ghost {
+  position: absolute;
+  top: 45mm;
+  left: 88.5mm;
+  width: 120mm;
+  height: 120mm;
+  opacity: 0.05;
+}
+.award .ghost path {
+  fill: var(--k);
+}
+.award .ghost .vee {
+  fill: none;
+  stroke: white;
+}
+.from {
+  flex: none;
+  display: flex;
+  align-items: center;
+  text-align: start;
+}
+.from img,
+.from svg {
+  width: 17mm;
+  height: 17mm;
+  margin-inline-end: 4mm;
+  object-fit: contain;
+}
+.from b {
+  display: block;
+  color: var(--kd);
+  font:
+    700 calc(14 * var(--pt)) / 1.6 NotoSans,
+    Kufi,
+    sans-serif;
+}
+.from small {
+  display: block;
+  color: #5a5775;
+  font-size: calc(10.5 * var(--pt));
+  font-weight: 600;
+}
+.award h1 {
+  --size: calc(44 * var(--pt));
+  flex: none;
+  margin: auto 0 0;
+  color: var(--k);
+  font-family: NotoSans, Kufi, sans-serif;
+  font-weight: 800;
+  line-height: 1.55;
+}
+.award p {
+  margin: 0;
+}
+.award .given {
+  margin-top: 2mm;
+  color: #5a5775;
+  font-size: calc(14 * var(--pt));
+  font-weight: 600;
+}
+.winner {
+  --size: calc(36 * var(--pt));
+  flex: none;
+  min-width: 130mm;
+  margin: 3mm 0 5mm;
+  padding: 0 8mm;
+  border-bottom: 0.7mm solid var(--ka);
+  color: #1b1932;
+  font-family: NotoSans, Kufi, sans-serif;
+  font-weight: 700;
+  line-height: 1.7;
+}
+.reason {
+  --size: calc(17 * var(--pt));
+  max-height: 21mm;
+  font-weight: 600;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+.signs {
+  flex: none;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: 1fr 34mm 1fr;
+  align-items: end;
+  margin-top: auto;
+}
+.signs span {
+  display: block;
+  color: #5a5775;
+  font-size: calc(10.5 * var(--pt));
+  font-weight: 600;
+}
+.signs b {
+  display: block;
+  max-width: 62mm;
+  margin: 0 auto;
+  padding: 0 4mm 1mm;
+  border-bottom: 0.4mm dotted #6a6785;
+  font:
+    700 calc(13 * var(--pt)) / 1.7 NotoSans,
+    Kufi,
+    sans-serif;
+}
+.signs b img {
+  display: block;
+  height: 13mm;
+  max-width: 46mm;
+  margin: 0 auto -2mm;
+  object-fit: contain;
+}
+.medal {
+  justify-self: center;
+  width: 28mm;
+  height: 37mm;
+}
+.medal .ribbon {
+  fill: var(--k);
+}
+.medal .rosette {
+  fill: var(--ka);
+}
+.medal .disc {
+  fill: white;
+}
+.medal .star {
+  fill: var(--k);
+}
+.award .corner {
+  position: absolute;
+}
+/* The foot of the page is one colour, the same as the last hair of the paper under it. */
+.d-cover.award {
+  padding: 16mm 19mm;
+  background:
+    linear-gradient(to top, var(--kd), transparent 14mm), linear-gradient(115deg, var(--k), var(--kd));
+}
+.d-cover.award .frame {
+  background: white;
+}
+.d-cover.award .ghost {
+  z-index: 1;
+}
+.d-cover[dir='rtl'].award .frame {
+  border-radius: 46mm 5mm 5mm 46mm;
+}
+.d-cover[dir='ltr'].award .frame {
+  border-radius: 5mm 46mm 46mm 5mm;
+}
+.d-cover.award .corner {
+  z-index: 1;
+  width: 20mm;
+  height: 7mm;
+  border-radius: 4mm;
+  background: var(--ka);
+}
+.d-cover.award .one {
+  top: 57mm;
+}
+.d-cover.award .two {
+  bottom: 57mm;
+}
+.d-cover[dir='rtl'].award .corner {
+  right: 9mm;
+}
+.d-cover[dir='ltr'].award .corner {
+  left: 9mm;
+}
+.d-book.award .frame,
+.d-plain.award .frame {
+  border: 1.1mm solid var(--k);
+  outline: 0.4mm solid var(--ka);
+  outline-offset: 1.8mm;
+}
+.d-book.award .corner {
+  width: 52mm;
+  height: 52mm;
+  background: var(--k);
+}
+.d-book.award .one {
+  top: 0;
+  left: 0;
+  border-radius: 0 0 52mm 0;
+}
+.d-book.award .two {
+  right: 0;
+  bottom: 0;
+  border-radius: 52mm 0 0 0;
+}
+.d-book.award .frame {
+  background: white;
+}
+.d-book.award .ghost {
+  z-index: 1;
+}
+
+@media screen {
+  .leaf {
+    border: 0.3mm solid #d9d6ee;
+  }
+}
+@media print {
+  .leaves.zoom {
+    overflow: visible;
+  }
+  .pages {
+    overflow: visible;
+  }
+  .pages + .pages {
+    break-before: page;
+  }
+  .sheet {
+    padding: 0 2mm;
+    font-size: calc(10.5 * var(--pt));
+  }
+  .examRow small {
+    display: inline;
+    margin-inline-start: 0.8em;
+  }
+  .sheet th,
+  .sheet td {
+    padding: 1.3mm 2mm;
+  }
+  .sheet .onPaper {
+    display: block;
+  }
+  .slip {
+    break-inside: avoid;
+  }
+  .sheet .cut {
+    height: 0;
+    margin: 7mm 0;
+    border-top: 0.3mm dashed #8a87a3;
+  }
+  .leaf,
+  .leaf.wide {
+    margin: 0;
+    transform: none;
+    break-after: page;
+    /* Paint only, so it takes no room: the last millimetre of the paper has the colour of the page's foot. */
+    box-shadow: 0 1.4mm 0 var(--edge, white);
+  }
+  .leaf:last-child {
+    break-after: auto;
+  }
+}

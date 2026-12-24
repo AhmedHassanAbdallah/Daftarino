@@ -53,7 +53,7 @@ const lines = `اليوم|Today
 الشعار من ملف|Upload a logo
 حذف الشعار|Remove logo
 التوقيع من ملف|Upload signature
-لون الكارنيه|Card color
+لون المطبوعات|Color of printed pages
 العملة|Currency
 المنطقة الزمنية|Time zone
 تعيين رمز المالك أو تغييره|Set or change owner PIN
@@ -741,6 +741,8 @@ const lines = `اليوم|Today
 صافي المقبوض|Net received
 صافي المقبوض {}|Net received {}
 تم التسجيل يدويًا|Recorded manually
+نسخة ولي الأمر|Parent's copy
+نسخة المدرّس|Teacher's copy
 اتعمل له رد أو تصحيح|refunded or corrected
 واتساب لولي الأمر|WhatsApp to the guardian
 تصحيح أو رد|Correct or refund
@@ -1082,7 +1084,7 @@ const lines = `اليوم|Today
 عيّن رمز المالك قبل تفعيل البصمة|Set the owner PIN before using biometrics
 اختصر بيانات الطباعة إلى 60 حرفًا لكل سطر|Keep printed details to 60 characters per line
 حدّد يومًا واحدًا على الأقل|Set at least one day
-تظهر هذه البيانات على المطبوعات. اترك البيانات الخاصة فارغة.|These details appear on printed documents. Leave private ones empty.
+ده رأس الورق. بياناتك واللون بيظهروا على الامتحانات والكارنيهات والشهادات والإيصالات والتقارير، فسيب أي بيان خاص فاضي.|This is the head of the page. Your details and the color appear on exams, cards, certificates, receipts and reports, so leave private details empty.
 اترك الرمز فارغًا للاحتفاظ بالرمز الحالي.|Leave the PIN empty to keep the current one.
 عيّن رمز المالك أولًا|Set the owner PIN first
 عيّن رمز المالك من الإعدادات أولًا|Set the owner PIN in Settings first
@@ -1146,7 +1148,18 @@ const lines = `اليوم|Today
 مقالي|Essay
 البدائل|Choices
 كل بديل في سطر|one per line
-رقم الاختيار الصحيح أو الإجابة|Number of the right choice, or the answer
+رتّب|Reorder
+صوّب|Correct the mistake
+الإجابة الصحيحة • حرفها أو رقمها|Right answer • its letter or number
+الإجابة • اكتب صح أو خطأ|Answer • type T or F
+الكلمة الناقصة|Missing word
+الجملة الصحيحة|Correct sentence
+التصويب|Correction
+الإجابة النموذجية|Model answer
+مكان الفراغ اكتب نقط ورا بعض ......|For a gap, type several dots ......
+اكتب الجملة الصحيحة تحت وسيب خانة السؤال فاضية، والتطبيق يلخبط كلماتها.|Type the correct sentence below and leave the question empty. The app mixes its words.
+حط الكلمة الغلط بين نجمتين *كده* علشان يتطبع تحتها خط.|Put the wrong word between two stars *like this* to print a line under it.
+اكتب نص السؤال|Write the question
 الدرجة|Mark
 الدرجة من {}|Mark out of {}
 التصنيف والتفسير والصورة|Subject, explanation and picture
@@ -1159,6 +1172,8 @@ const lines = `اليوم|Today
 صورة من ملف|Picture from a file
 صح|True
 خطأ|False
+اكتب صح أو خطأ|Type true or false
+اكتب حرف الإجابة الصحيحة، زي أ أو ب|Type the letter of the right answer, such as a or b
 راجع الاختيارات والمفتاح والدرجة|Check the choices, the answer and the mark
 كشف الدرجات|Marks sheet
 اترصد {}|{} marked
@@ -1203,6 +1218,41 @@ const lines = `اليوم|Today
 ترتيب {}|rank {}
 غير مرصود|Not marked
 نموذج الإجابة|answer key
+اضغط على الورقة علشان تكبّرها.|Tap the page to enlarge it.
+كتاب|Book
+كلاسيك|Classic
+موفّر للحبر|Ink saver
+خيارات الورقة|Paper options
+شكل ورقة الامتحان|Look of the exam paper
+شكل المطبوعات|Look of printed pages
+النموذج|Version
+كل النماذج مع بعض|All versions together
+صغير • يوفّر ورق|Small • saves paper
+كبير • للصفوف الأولى|Large • for the first grades
+توزيع الأسئلة|Layout of the questions
+عمود واحد|One column
+عمودين جنب بعض|Two columns side by side
+لغة الورقة واتجاهها|Language and direction of the paper
+حسب لغة الأسئلة|As the questions
+رقم التواصل تحت كل صفحة|Phone number at the foot of each page
+تعديل كلام الورقة|Change the words of the paper
+عنوان الامتحان|Title of the exam
+الشريط اللي فوق|Tab at the top
+السنتر أو المدرسة أو الإدارة|Center, school or district
+التاريخ المكتوب|Printed date
+سطر الختام|Closing line
+عنوان الأسئلة|Heading of the questions
+راجع درجة السؤال|Check the mark of the question
+القالب يدعم من 1 إلى 24 سؤال اختيار، من 2 إلى 5 بدائل|The sheet holds 1 to 24 choice questions with 2 to 5 choices each
+علامات غير واضحة|The marks are not clear
+صورة رأسية واضحة مطلوبة|A clear upright picture is needed
+تعذر تحديد المربعات الأربعة|The four corner squares were not found
+تعذر قراءة علامة المحاذاة|A corner square could not be read
+الورقة غير مقروءة أو النموذج غير مطابق|The sheet cannot be read, or it belongs to another version
+ثقة منخفضة|Low confidence
+متعددة|More than one
+فارغة|Empty
+عنوان أسئلة: {}|Heading of: {}
 خروج|Exit
 تم الاعتماد|Confirmed
 الدرجات من {}|Marks out of {}
@@ -1312,6 +1362,20 @@ const lines = `اليوم|Today
 شهادة تقدير|Certificate of appreciation
 النص|Text
 تقديرًا لاجتهادك ومثابرتك|For your hard work and persistence
+المناسبة|Occasion
+تقدير|Appreciation
+تفوّق|Excellence
+شهادة تفوّق|Certificate of excellence
+لتفوّقك وحصولك على أعلى الدرجات|For your excellence and your top marks
+التزام|Commitment
+شهادة التزام|Certificate of commitment
+لالتزامك بالحضور وحل الواجبات|For your steady attendance and homework
+تقدّم|Progress
+شهادة تقدّم|Certificate of progress
+للتحسّن الواضح في مستواك|For the clear progress you have made
+اختر طالبًا واحدًا على الأقل|Choose at least one student
+تُمنح هذه الشهادة إلى|This certificate is awarded to
+التوقيع|Signature
 اختر مجموعة|Choose a group
 تقرير فردي|Student report
 من|From
@@ -1321,6 +1385,11 @@ const lines = `اليوم|Today
 تضمين الرصيد المالي|Include the balance
 راجع الفترة|Check the period
 تقرير الطالب|Student report
+متوسط الامتحانات|Exam average
+لسه مفيش نتايج|No results yet
+مفيش حصص في الفترة|No lessons in this period
+توقيع ولي الأمر|Signature of the parent
+توقيع المدرّس|Signature of the teacher
 مراجعة الدروس المحددة وإعادة حل التدريبات.|Review the lessons listed and solve the exercises again.
 الرصيد المستحق الآن|Balance due now
 لا توجد مبالغ مستحقة|Nothing is due
@@ -1472,6 +1541,7 @@ const lines = `اليوم|Today
 تعذّر قراءة الصورة|The picture could not be read
 حساب جوجل اختياري. يظل رمز الدفتر مستقلًا.|A Google account is optional. The ledger PIN stays separate.
 بيانات المدرس|Teacher details
+الاسم والتواصل والشعار والتوقيع ولون المطبوعات|Name, contact details, logo, signature and print color
 تم تسجيل الدخول|Signed in
 تم تسجيل الخروج|Signed out
 صمّمه وطوّره|Designed and built by

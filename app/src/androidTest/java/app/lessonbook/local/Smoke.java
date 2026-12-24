@@ -80,6 +80,18 @@ public final class Smoke extends Instrumentation {
               .put("lines", lines));
     }
     new Reports(ctx, new org.json.JSONObject().put("teacher", "أ. مريم")).archive(students, output);
+    // The same reports with a colour and the teacher's details, kept for a person to look at.
+    try (java.io.OutputStream picture =
+        getTargetContext().openFileOutput("reports.zip", android.content.Context.MODE_PRIVATE)) {
+      new Reports(
+              ctx,
+              new org.json.JSONObject()
+                  .put("teacher", "أ. مريم حسن")
+                  .put("details", "الرياضيات · سنتر النور · 01000000000")
+                  .put("color", "#0f766e")
+                  .put("accent", "#6beade"))
+          .archive(students, picture);
+    }
     try (java.util.zip.ZipInputStream input =
         new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(output.toByteArray()))) {
       for (int i = 1; i <= 2; i++) {
@@ -98,6 +110,128 @@ public final class Smoke extends Instrumentation {
         "LessonTest",
         "PASS Android separate reports, populated migration, Keystore, encrypted SQLite rollback,"
             + " restore and reopen");
+  }
+
+  /** What the window in front says, one text on each line. Empty while another app is in front. */
+  private String front(String app) {
+    android.view.accessibility.AccessibilityNodeInfo root =
+        getUiAutomation().getRootInActiveWindow();
+    StringBuilder text = new StringBuilder();
+    if (root != null && String.valueOf(root.getPackageName()).endsWith(app)) collect(root, text);
+    return text.toString();
+  }
+
+  private void collect(
+      android.view.accessibility.AccessibilityNodeInfo node, StringBuilder text) {
+    if (node == null) return;
+    text.append(node.getText()).append('\n').append(node.getContentDescription()).append('\n');
+    for (int i = 0; i < node.getChildCount(); i++) collect(node.getChild(i), text);
+  }
+
+  private void picture(String name) throws Exception {
+    try (java.io.OutputStream file =
+        getTargetContext()
+            .openFileOutput("print-" + name + ".png", android.content.Context.MODE_PRIVATE)) {
+      getUiAutomation()
+          .takeScreenshot()
+          .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, file);
+    }
+  }
+
+  /** The number of sheets that Android's print window shows, or nothing yet. */
+  private String sheets() {
+    java.util.regex.Matcher count =
+        java.util.regex.Pattern.compile("(?m)^(?:1/|Page 1 of )(\\d+)$")
+            .matcher(front(".printspooler"));
+    return count.find() ? count.group(1) : "";
+  }
+
+  /** Presses the app's print button and compares the designed pages with the sheets of paper. */
+  private void print(String name, int pages) throws Exception {
+    js("tap('طباعة أو حفظ PDF')");
+    // The window counts again while it draws, so only a number that stays is taken.
+    for (int i = 0; i < 180 && !sheets().equals("" + pages); i++) Thread.sleep(500);
+    Thread.sleep(4000);
+    picture(name);
+    if (!sheets().equals("" + pages))
+      throw new AssertionError(
+          name + ": " + pages + " pages, and the print window says " + front(".printspooler"));
+    for (int i = 0; front("app.lessonbook.tutor").isEmpty(); i++) {
+      if (i % 10 == 0)
+        getUiAutomation()
+            .performGlobalAction(
+                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+      if (i == 60) throw new AssertionError("the print window stays open");
+      Thread.sleep(500);
+    }
+  }
+
+  private void openDemo() throws Exception {
+    waitJs("!!window.backApp && !!document.querySelector('button')");
+    js(
+        """
+window.tap=t=>[...document.querySelectorAll('button')].find(b=>b.innerText.split('\\n').some(x=>x.trim().startsWith(t))).click();
+if(document.querySelector('nav')){tap('المزيد');tap('فتح التجربة المنفصلة')}else tap('جرّب ببيانات تدريبية')
+""");
+    waitJs("!!document.querySelector('nav')&&document.querySelector('header').innerText.includes('تجربة')");
+  }
+
+  // An exam, certificates, cards, a receipt and a report in Android's own print window, on a phone
+  // whose owner asked for large letters. Every page of the design is one sheet of paper, and the
+  // letters on it keep their size.
+  private void printing() throws Exception {
+    openDemo();
+    expect(
+        """
+(()=>{
+ const rows=JSON.parse(Device.read('demo')),group=rows.find(r=>r.t==='group'),own=rows.filter(r=>r.t==='settings').pop();
+ const ask=(type,name,options,points)=>({type,name,options,points,key:'1',explain:'',lesson:'الوحدة'});
+ const list=[...Array(26)].map((_,i)=>ask('اختيار','ناتج جمع '+(125+i)+' + 375 يساوي ..........',['400','500','600','250'],1))
+  .concat([...Array(6)].map((_,i)=>ask('مقالي','مع أحمد '+(250+i)+' جنيهًا، اشترى كتابين. كم يتبقى معه؟',[],2)));
+ rows.push({...own,name:'أ. مريم حسن',specialty:'الرياضيات',center:'سنتر النور',contact:'01000000000'},
+  {t:'exam',id:'print',name:'شهر أكتوبر',g:group.id,date:'2026-10-20',duration:60,instructions:'',max:38,models:{A:list}});
+ return Device.save('demo',JSON.stringify(rows),true)
+})()
+""");
+    js("window.beforePrint=true");
+    runOnMainSync(() -> web.reload());
+    waitJs("!window.beforePrint && !!window.backApp");
+    openDemo();
+    js(
+        """
+window.width=(node)=>{const r=document.createRange();r.selectNode(node);return r.getBoundingClientRect().width};
+window.onPaper=()=>width(document.querySelector('.leaf .item .text').firstChild)/document.querySelector('.leaf').getBoundingClientRect().width;
+window.onScreen=()=>width([...document.querySelectorAll('main button')].find(b=>b.innerText.includes('PDF')).lastChild);
+tap('المزيد');tap('الامتحانات');tap('شهر أكتوبر');tap('الأسئلة')
+""");
+    String ready = "!!document.querySelector('.pages.ready')";
+    waitJs(ready);
+    js("window.paper=onPaper();window.screen100=onScreen()");
+    runOnMainSync(() -> web.getSettings().setTextZoom(130));
+    waitJs("onScreen()/screen100>1.2");
+    js("tap('دفترينو')");
+    waitJs(ready);
+    picture("screen");
+    String letters = js("onPaper()/paper");
+    if (Math.abs(Double.parseDouble(letters) - 1) > .02)
+      throw new AssertionError("letters on paper grew with the phone's: " + letters);
+    int pages = Integer.parseInt(js("document.querySelectorAll('.leaf').length"));
+    if (pages < 2) throw new AssertionError("a long exam on one sheet");
+    print("exam", pages);
+    js("tap('المزيد');tap('تقارير وكارنيهات')");
+    js("if([...document.querySelectorAll('main .tile')].some(b=>b.innerText.includes('تالتة')))tap('تالتة')");
+    js("tap('شهادات');document.querySelector('dialog[open] form button.primary').click()");
+    waitJs(ready + "&&!!document.querySelector('.award')");
+    print("certificates", Integer.parseInt(js("document.querySelectorAll('.leaf').length")));
+    js("backApp();tap('كارنيهات المجموعة');document.querySelector('dialog[open] form button.primary').click()");
+    waitJs(ready + "&&!!document.querySelector('.card')");
+    print("cards", 1);
+    js("tap('الحسابات');tap('إيصال 1 ')");
+    waitJs("!!document.querySelector('.slip')");
+    print("receipt", 1);
+    js("tap('الطلاب');tap('نور أحمد علي');tap('تقرير');document.querySelector('dialog[open] form button.primary').click()");
+    waitJs("!!document.querySelector('.sheet .signs')");
+    print("report", 1);
   }
 
   // These optional fixtures run only on disposable test installations, never on a user's ledger.
@@ -171,7 +305,7 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
   }
 
   private WebView web;
-  private boolean checkRoll, storageOnly, uiOnly, freshFlow, reopen;
+  private boolean checkRoll, storageOnly, uiOnly, freshFlow, reopen, printing;
 
   @Override
   public void onCreate(Bundle args) {
@@ -182,6 +316,7 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
     reopen = args != null && args.containsKey("reopen");
     freshFlow = args != null && args.containsKey("freshFlow");
     uiOnly = args != null && args.containsKey("uiOnly");
+    printing = args != null && args.containsKey("printing");
     start();
   }
 
@@ -281,6 +416,15 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
       runOnMainSync(() -> web = find(target.getWindow().getDecorView()));
       for (int i = 0; i < 120 && !"true".equals(js("!!window.backApp")); i++) Thread.sleep(1000);
       expect("!!window.backApp && !!window.crypto.subtle");
+      if (printing) {
+        printing();
+        result.putString(
+            "stream",
+            "PASS Android printing: exam, certificates, cards, receipt and report, one sheet for each page and"
+                + " steady letters");
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if (portable != null) {
         portableTest();
         result.putString("stream", "PASS Android portable backup " + portable);

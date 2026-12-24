@@ -506,11 +506,6 @@ img {
   --green: var(--brand-primary, #503ce4);
   --mint: #eceaff;
 }
-.paperhead {
-  border-bottom: 3px solid var(--green);
-  padding-bottom: 13px;
-  margin-bottom: 20px;
-}
 .seat {
   min-width: 68px;
   display: grid;
@@ -531,18 +526,6 @@ img {
   display: block;
   background: var(--green);
   height: 100%;
-}
-.cards {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4mm;
-}
-.card {
-  padding: 4mm;
-  border: 1px dashed #899;
-  width: 86mm;
-  min-height: 54mm;
-  break-inside: avoid;
 }
 @media screen {
   :root {
@@ -584,6 +567,7 @@ img {
   @bottom-center {
     content: counter(page);
     color: #191735;
+    font: 700 9pt Cairo;
   }
 }
 @media print {
@@ -923,19 +907,8 @@ header strong {
 .rosterHead {
   background: linear-gradient(125deg, var(--brand-primary), var(--brand-bg));
 }
-.identity,
 .developer {
   text-align: center;
-}
-.identity {
-  border-top: 5px solid var(--brand-primary);
-  background: var(--bg);
-}
-.identity svg {
-  display: block;
-  width: 38px;
-  margin: 0 auto;
-  color: var(--green);
 }
 .devHandle {
   width: 46px;
@@ -1054,68 +1027,6 @@ header strong {
 }
 .pupil {
   border-top: 4px solid var(--green);
-}
-.teacherDetails {
-  font-size: 0.87rem;
-  line-height: 1.65;
-  color: var(--muted);
-  margin-block: 3px;
-  overflow-wrap: anywhere;
-}
-.paperhead {
-  padding: 14px;
-  border-radius: 14px;
-  background: var(--mint);
-  border-inline-start: 6px solid var(--green);
-  border-bottom: none;
-  print-color-adjust: exact;
-  -webkit-print-color-adjust: exact;
-}
-.paperhead .photo {
-  object-fit: contain;
-  border-radius: 14px;
-  background: white;
-  padding: 4px;
-}
-.card {
-  padding: 0;
-  max-width: 100%;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px dashed #8598a1;
-  border-top: 5px solid var(--cardcolor);
-  background: white;
-  print-color-adjust: exact;
-  -webkit-print-color-adjust: exact;
-}
-.cardBrand {
-  background: #f1f5f8;
-  padding: 7px 11px;
-  border-bottom: 1px solid #d4e2e7;
-}
-.cardBrand .teacherDetails {
-  font-size: 11px;
-  line-height: 1.4;
-}
-.cardBrand img,
-.cardBrand svg {
-  max-width: 52px;
-  object-fit: contain;
-}
-.studentLine {
-  padding: 7px 12px;
-}
-.studentLine .photo {
-  border-radius: 10px;
-  border: 1px solid #d9e7ed;
-}
-.studentLine b {
-  color: var(--cardcolor);
-}
-.card > svg {
-  margin: auto;
-  display: block;
-  max-width: 95%;
 }
 /* Arrows point along the reading direction. */
 html[lang='en'] .lucide-chevron-left,

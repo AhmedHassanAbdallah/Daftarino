@@ -1,9 +1,18 @@
-import { shuffle, check, sum } from './model.js'
+import { shuffle, check, sum, digits } from './model.js'
+export const questionTypes = ['اختيار', 'صح أو خطأ', 'أكمل', 'رتّب', 'صوّب', 'مقالي']
+// Questions of one kind stay together as on a printed paper, and only change places among themselves.
+const inKinds = (questions) => {
+  const place = (q) => questionTypes.indexOf(q.type) + 1 || questionTypes.length + 1
+  return questions
+    .map((q, i) => [q, i])
+    .sort((x, y) => place(x[0]) - place(y[0]) || x[1] - y[1])
+    .map((x) => x[0])
+}
 export function forms(questions) {
   return Object.fromEntries(
     ['A', 'B', 'C', 'D'].map((code) => [
       code,
-      (code === 'A' ? questions : shuffle(questions)).map((q) => {
+      inKinds(code === 'A' ? questions : shuffle(questions)).map((q) => {
         const order = q.options.map((_, i) => i),
           indices = code === 'A' || !q.mix ? order : shuffle(order)
         return {
@@ -14,6 +23,40 @@ export function forms(questions) {
       }),
     ]),
   )
+}
+const latin = /[a-z]/i,
+  arabic = /[\u0621-\u064a]/
+// The paper follows the language that most of its questions are written in.
+export const paperLanguage = (questions) =>
+  questions.filter((q) => latin.test(q.name) && !arabic.test(q.name)).length * 2 > questions.length
+    ? 'en'
+    : 'ar'
+// The teacher may set the language of a paper, and its answer sheet and marks form then use the same letters.
+export const examLanguage = (exam) => exam.paper?.lang || paperLanguage(Object.values(exam.models)[0])
+const letters = { ar: [...'أبجدهوزح'], en: [...'abcdefgh'] }
+// The names of the choices on the paper, the answer sheet and the marks form.
+export function optionNames(q, lang) {
+  if (q.type === 'صح أو خطأ') return lang === 'en' ? ['T', 'F'] : ['صح', 'خطأ']
+  return q.options.map((_, i) => (q.options.length > letters[lang].length ? String(i + 1) : letters[lang][i]))
+}
+// «ب», «b», «2», «صح» and «✗» all name a choice. An empty answer means that the teacher has to say it by its letter.
+export function optionNumber(text, options) {
+  const value = digits(text).trim().replace(/[.)(]/g, ''),
+    at = options.findIndex((x) => digits(x).trim() === value)
+  if (options.length === 2 && options[0] === 'صح') {
+    if (/^(صح|صحيح|صحيحة|✓|✔|t|true)$/i.test(value)) return '1'
+    if (/^(خطأ|خطا|خاطئة|غلط|✗|✘|x|f|false)$/i.test(value)) return '2'
+  }
+  // «4» may be the fourth choice, or the choice that says 4.
+  if (/^\d+$/.test(value) && options[+value - 1] != null)
+    return at < 0 || at === value - 1 ? String(+value) : ''
+  const letter = value
+      .replace(/^[إآا]$/, 'أ')
+      .replace('ـ', '')
+      .toLowerCase(),
+    i = Math.max(letters.ar.indexOf(letter), letters.en.indexOf(letter))
+  if (i >= 0 && i < options.length) return String(i + 1)
+  return at >= 0 ? String(at + 1) : ''
 }
 export function grade(questions, values) {
   const scores = questions.map((q, i) => {
@@ -45,7 +88,8 @@ const markers = [
 const center = (i, j) => [260 + 155 * j, 230 + 45 * i]
 export function answerSheet(exam, code) {
   let qs = exam.models[code],
-    n = qs.length
+    n = qs.length,
+    en = examLanguage(exam) === 'en'
   check(
     n > 0 && n <= 24 && qs.every((q) => q.options.length >= 2 && q.options.length <= 5),
     'القالب يدعم من 1 إلى 24 سؤال اختيار، من 2 إلى 5 بدائل',
@@ -60,21 +104,36 @@ export function answerSheet(exam, code) {
   for (let [x, y] of markers) ctx.fillRect(x - 22, y - 22, 44, 44)
   ctx.textAlign = 'center'
   ctx.font = 'bold 27px Cairo'
-  ctx.fillText('نموذج ' + code + '   •   ' + exam.id.slice(0, 8) + '   •   ' + n + ' أسئلة', 500, 74)
+  ctx.direction = en ? 'ltr' : 'rtl'
+  // The marks around each bullet keep the Latin letters and the numbers in their places in an Arabic line.
+  const head = [
+    (en ? 'Model ' : 'نموذج ') + code,
+    exam.id.slice(0, 8),
+    (en ? 'Questions: ' : 'عدد الأسئلة ') + n,
+  ]
+  ctx.fillText(en ? head.join('   •   ') : '\u202b' + head.join('\u200f   •   \u200f') + '\u202c', 500, 74)
   ;[...headerCode(exam.id, code, n)].forEach((bit, i) => {
     if (+bit) ctx.fillRect(110 + i * 25, 110, 16, 16)
   })
   ctx.font = '22px Cairo'
-  ctx.fillText('الاسم .....................................     ظلّل دائرة واحدة بالكامل لكل سؤال', 500, 170)
+  ctx.fillText(
+    en
+      ? 'Name .....................................     Fill one whole circle for each question'
+      : 'الاسم .....................................     ظلّل دائرة واحدة بالكامل لكل سؤال',
+    500,
+    170,
+  )
   qs.forEach((q, i) => {
+    ctx.font = 'bold 22px Cairo'
     ctx.fillText(i + 1, 120, center(i, 0)[1] + 7)
+    const names = optionNames(q, en ? 'en' : 'ar')
     q.options.forEach((_, j) => {
       let [x, y] = center(i, j)
       ctx.beginPath()
       ctx.arc(x, y, 14, 0, Math.PI * 2)
       ctx.lineWidth = 2
       ctx.stroke()
-      ctx.fillText(j + 1, x - 37, y + 7)
+      ctx.fillText(names[j], x - 38, y + 7)
     })
   })
   return c

@@ -8,7 +8,19 @@ for (const [name, value] of Object.entries({
   bg: brand.background,
 }))
   document.documentElement.style.setProperty('--brand-' + name, value)
-import { forms, grade, rank, answerSheet, scan } from './exams.js'
+import {
+  forms,
+  grade,
+  rank,
+  answerSheet,
+  scan,
+  questionTypes,
+  paperLanguage,
+  examLanguage,
+  optionNames,
+  optionNumber,
+} from './exams.js'
+import * as press from './print.js'
 import {
   saveFile,
   sheet,
@@ -153,6 +165,7 @@ const moneyIn = (v) => money(v, cfg().currency),
   fmt = (n) => (hide ? '••••' : decimal(n || 0).replace(/\.0+$/, '') + '\u00a0' + currency())
 // Counting words follow the number: one, two, three to ten, then eleven and more.
 const nouns = {
+  امتحان: ['امتحان واحد', 'امتحانين', 'امتحانات', 'exam'],
   طالب: ['طالب واحد', 'طالبين', 'طلاب', 'student'],
   حصة: ['حصة واحدة', 'حصتين', 'حصص', 'lesson'],
   مجموعة: ['مجموعة واحدة', 'مجموعتين', 'مجموعات', 'group'],
@@ -1104,7 +1117,12 @@ function render(y = 0, query, limit) {
     }
   bindSearch(query, limit)
   window.scrollTo(0, y)
+  pressing = press.layoutPages(app)
+  if (y) pressing.then(() => scrollY || window.scrollTo(0, y))
 }
+// Settles once the printed pages on the screen are laid out.
+let pressing
+addEventListener('resize', () => press.fitPages(app))
 function updateVisits(ask = false) {
   if (space !== 'main' || !device) return
   const visits =
@@ -1125,6 +1143,7 @@ function boot(mode = 'main') {
   yearFilter = termFilter = ''
   undoBatch = null
   searchData = null
+  ownLooks = {}
   lastTouch = Date.now()
   space = mode
   revision++
@@ -4266,34 +4285,89 @@ function repeatingPage() {
     ) || empty('كل المصروفات الشهرية اتسجلت'))
   )
 }
-function paper(title, html, extra = '', lead = '<h2>' + e(title) + '</h2>') {
-  return (
-    lead +
-    wrap(
-      btn(
-        'طباعة أو حفظ PDF',
-        () => {
-          b.commit('read', [], 'طباعة ' + title)
-          device ? device.print(title) : window.print()
-        },
-        'printer',
-        'primary',
-      ),
-      extra,
-    ) +
-    '<article class="sheet"><div class="row paperhead">' +
-    (cfg().logo ? '<img class="photo" src="' + e(cfg().logo) + '">' : '') +
-    '<div><h2>' +
-    e(cfg().name) +
-    '</h2>' +
-    teacherDetails() +
-    '<h3>' +
-    e(title) +
-    '</h3></div></div>' +
-    html +
-    '</article>'
+const printButton = (title, whole = '') =>
+  btn(
+    'طباعة أو حفظ PDF',
+    async () => {
+      await pressing
+      b.commit('read', [], 'طباعة ' + title)
+      if (!device) window.print()
+      else if (whole) device.printPages(title, whole === 'wide')
+      else device.print(title)
+    },
+    'printer',
+    'primary',
+  )
+// The colour of printed pages follows the app until the teacher picks another one.
+function printColor(own = cfg().color) {
+  const theme = Object.prototype.hasOwnProperty.call(palettes, cfg().theme) ? cfg().theme : 'daftarino'
+  return press.mainInk(
+    /^#[0-9a-f]{6}$/i.test(own) && own.toLowerCase() !== brand.primary.toLowerCase()
+      ? own
+      : palettes[theme][1],
   )
 }
+function printInfo(g) {
+  const c = cfg(),
+    group = get('group', g)
+  return {
+    teacher: c.name,
+    specialty: c.specialty || '',
+    contact: c.contact || '',
+    center: c.center || '',
+    location: c.location || '',
+    logo: c.logo || '',
+    sign: c.sign || '',
+    dir: english() ? 'ltr' : 'rtl',
+    subject: group?.subject || c.specialty || '',
+    grade: group?.grade || '',
+    group: group ? groupLabel(group) : '',
+    color: printColor(),
+  }
+}
+// Pages of a fixed size: what the screen shows is what the printer gets.
+const leaves = (title, html, extra = '', bar = '', wide = false) =>
+  '<h2>' +
+  e(title) +
+  '</h2><div class="noprint">' +
+  wrap(printButton(title, wide ? 'wide' : 'tall'), extra) +
+  bar +
+  hint('اضغط على الورقة علشان تكبّرها.') +
+  '</div><style>@page{size:A4' +
+  (wide ? ' landscape' : '') +
+  ';margin:0;@bottom-center{content:none}}</style><article class="leaves" data-a="' +
+  action((el) => {
+    el.classList.toggle('zoom')
+    press.fitPages(app)
+  }) +
+  '">' +
+  html +
+  '</article>'
+// The owner's choice of a design is kept in the ledger, and anyone else's until the app closes.
+let ownLooks = {}
+const lookOf = (kind) => ownLooks[kind] || cfg().looks?.[kind] || 'cover'
+const designTabs = (kind, designs) =>
+  tabs(
+    designs.map((d) => d[1]),
+    designs.findIndex((d) => d[0] === lookOf(kind)),
+    (i) => {
+      if (owner())
+        b.commit('owner', [{ ...cfg(), looks: { ...cfg().looks, [kind]: designs[i][0] } }], 'شكل المطبوعات')
+      else ownLooks = { ...ownLooks, [kind]: designs[i][0] }
+      refresh()
+    },
+  )
+// Lists and reports that flow over as many pages as they need, under the teacher's letterhead.
+const sheetPage = (title, html, extra = '', lead = '<h2>' + e(title) + '</h2>') =>
+  lead +
+  wrap(printButton(title), extra) +
+  '<article class="sheet" style="' +
+  press.inks(printColor()) +
+  '">' +
+  html +
+  '</article>'
+const paper = (title, html, extra, lead) =>
+  sheetPage(title, press.letterhead(printInfo()) + press.titled(title) + html, extra, lead)
 function receipt(id) {
   const r = get('receipt', id)
   for (const x of r.items) {
@@ -4303,25 +4377,21 @@ function receipt(id) {
   const refundable = r.items.filter((x) => b.refundable(get('entry', x.id) || x) > 0 && can('refund', x.g)),
     people = [...new Set(r.items.map((x) => x.s).filter(Boolean))],
     undone = r.items.some((x) => all('entry').some((y) => y.reverse === x.id))
-  return paper(
+  return sheetPage(
     'إيصال رقم ' + r.number,
-    '<p>' +
-      e(
-        [r.date && r.date !== r.at.slice(0, 10) ? longDate(r.date) : momentLabel(r.at), r.method, r.ref]
+    press.receiptSlips(
+      {
+        title: 'إيصال رقم ' + r.number,
+        when: [r.date && r.date !== r.at.slice(0, 10) ? longDate(r.date) : momentLabel(r.at), r.method, r.ref]
           .filter(Boolean)
           .join(' • '),
-      ) +
-      '</p>' +
-      table(
-        ['الطالب', 'البند', 'القيمة', 'الباقي'],
-        r.items.map((x) => [sname(x.s), itemName(x), fmt(x.cash || x.paid || x.fee), owes(x.after)]),
-      ) +
-      '<h3>صافي المقبوض • ' +
-      fmt(sum(r.items, 'cash')) +
-      '</h3><small>تم التسجيل يدويًا • ' +
-      e(r.id.slice(0, 8)) +
-      (undone ? ' • اتعمل له رد أو تصحيح' : '') +
-      '</small>',
+        head: ['الطالب', 'البند', 'القيمة', 'الباقي'],
+        rows: r.items.map((x) => [sname(x.s), itemName(x), fmt(x.cash || x.paid || x.fee), owes(x.after)]),
+        net: fmt(sum(r.items, 'cash')),
+        note: ['تم التسجيل يدويًا', r.id.slice(0, 8), undone && 'اتعمل له رد أو تصحيح'].filter(Boolean),
+      },
+      printInfo(),
+    ),
     (can('report') && people.length
       ? btn('واتساب لولي الأمر', () => sendReceipt(r, people), 'message-circle')
       : '') +
@@ -6081,7 +6151,7 @@ function settingsPage() {
     '<h2>الإعدادات</h2><div class="menuList">' +
     tile(
       tr('بيانات المدرّس', 'Teacher profile'),
-      tr('الاسم والتواصل والشعار والتوقيع والكارنيه', 'Name, contact, logo, signature and card'),
+      tr('الاسم والتواصل والشعار والتوقيع ولون المطبوعات', 'Name, contact, logo, signature and print color'),
       () => settings('profile'),
       'user-round',
     ) +
@@ -6299,7 +6369,7 @@ function settings(section) {
     ['location', 'العنوان المختصر', 'text', c.location],
     ['logo', 'الشعار من ملف', 'file'],
     c.logo && ['clearLogo', 'حذف الشعار', 'check'],
-    ['color', 'لون الكارنيه', 'color', c.color || '#503CE4'],
+    ['color', 'لون المطبوعات', 'color', c.color || '#503CE4'],
     [
       'currency',
       'العملة',
@@ -6379,18 +6449,27 @@ function settings(section) {
     },
     'حفظ',
     section === 'profile'
-      ? '<section class="identity">' +
-          (c.logo ? '<img class="previewPic" src="' + e(c.logo) + '">' : ic('user-round')) +
-          '<strong>' +
-          e(c.name) +
-          '</strong>' +
-          teacherDetails() +
-          '</section>' +
-          '<small>تظهر هذه البيانات على المطبوعات. اترك البيانات الخاصة فارغة.</small>'
+      ? '<div class="sheet" id="paperPreview"></div>' +
+          hint(
+            'ده رأس الورق. بياناتك واللون بيظهروا على الامتحانات والكارنيهات والشهادات والإيصالات والتقارير، فسيب أي بيان خاص فاضي.',
+          )
       : section === 'security'
         ? '<small>اترك الرمز فارغًا للاحتفاظ بالرمز الحالي.</small>'
         : '',
   )
+  if (section === 'profile') {
+    // The head of the printed pages follows what is typed and the colour that is picked.
+    const box = $('#paperPreview'),
+      draw = () => {
+        const typed = Object.fromEntries(
+          ['specialty', 'center', 'contact', 'location'].map((key) => [key, fieldOf(key).value]),
+        )
+        box.style.cssText = press.inks(printColor(fieldOf('color').value))
+        box.innerHTML = press.letterhead({ ...printInfo(), ...typed, teacher: fieldOf('name').value })
+      }
+    dlg.querySelector('form').addEventListener('input', draw)
+    draw()
+  }
   if (section !== 'display') return
   const theme = fieldOf('theme'),
     paint = () => {
@@ -6623,8 +6702,8 @@ function bank() {
       .map((q) =>
         recordTile(
           q,
-          q.name,
-          [q.lesson, q.level, many(q.points, 'درجة')].filter(Boolean).join(' • '),
+          press.plainText(q.name),
+          [q.type, q.lesson, q.level, many(q.points, 'درجة')].filter(Boolean).join(' • '),
           () => question(q),
           'book-open',
         ),
@@ -6632,14 +6711,41 @@ function bank() {
       .join('')
   )
 }
+// What the answer box asks for, and a word of help, for each kind of question.
+const answerLabels = {
+  اختيار: 'الإجابة الصحيحة • حرفها أو رقمها',
+  'صح أو خطأ': 'الإجابة • اكتب صح أو خطأ',
+  أكمل: 'الكلمة الناقصة',
+  رتّب: 'الجملة الصحيحة',
+  صوّب: 'التصويب',
+  مقالي: 'الإجابة النموذجية',
+}
+const questionHints = {
+  اختيار: 'مكان الفراغ اكتب نقط ورا بعض ......',
+  أكمل: 'مكان الفراغ اكتب نقط ورا بعض ......',
+  رتّب: 'اكتب الجملة الصحيحة تحت وسيب خانة السؤال فاضية، والتطبيق يلخبط كلماتها.',
+  صوّب: 'حط الكلمة الغلط بين نجمتين *كده* علشان يتطبع تحتها خط.',
+}
+const typedChoices = (type, text) =>
+  type === 'صح أو خطأ'
+    ? ['صح', 'خطأ']
+    : type === 'اختيار'
+      ? text
+          .split('\n')
+          .map((x) => x.trim())
+          .filter(Boolean)
+      : []
 function question(q = {}) {
+  const typed = q.options?.length ? optionNames(q, paperLanguage([q]))[+q.key - 1] : q.key
   form(
     'السؤال',
     [
-      ['name', 'نص السؤال والمعادلة', 'area', q.name, true],
-      ['type', 'النوع', ['اختيار', 'صح أو خطأ', 'أكمل', 'مقالي'], q.type],
+      ['type', 'النوع', questionTypes, q.type],
+      ['name', 'نص السؤال والمعادلة', 'area', q.name],
+      ['', '<p class="hint" id="questionHint"></p>', 'html'],
       ['choices', 'البدائل • كل بديل في سطر', 'area', q.options?.join('\n')],
-      ['key', 'رقم الاختيار الصحيح أو الإجابة', 'text', q.key, true],
+      ['key', answerLabels['اختيار'], 'text', typed, true],
+      ['', '<p class="hint" id="answerSeen"></p>', 'html'],
       ['points', 'الدرجة', 'int', q.points || 1, true],
       ['lesson', 'الدرس', 'text', q.lesson],
       ['more', 'التصنيف والتفسير والصورة', 'more'],
@@ -6652,23 +6758,41 @@ function question(q = {}) {
       ['image', 'صورة من ملف', 'file'],
     ],
     async (v) => {
-      v.options =
-        v.type === 'اختيار'
-          ? v.choices.split('\n').filter(Boolean)
-          : v.type === 'صح أو خطأ'
-            ? ['صح', 'خطأ']
-            : []
-      v.key = digits(v.key)
+      v.options = typedChoices(v.type, v.choices)
+      if (v.options.length) v.key = optionNumber(v.key, v.options)
+      if (v.type === 'رتّب' && !v.name) v.name = press.scramble(v.key, shuffle)
+      check(v.name, 'اكتب نص السؤال')
       check(
-        v.points > 0 &&
-          (v.type !== 'اختيار' || v.options.length >= 2) &&
-          (!v.options.length || v.options[+v.key - 1]),
+        v.points > 0 && (v.type !== 'اختيار' || v.options.length >= 2),
         'راجع الاختيارات والمفتاح والدرجة',
       )
+      check(v.key, v.type === 'اختيار' ? 'اكتب حرف الإجابة الصحيحة، زي أ أو ب' : 'اكتب صح أو خطأ')
       v.image = (await attachment(v.image, true)) || q.image
       b.commit('grade', [{ ...v, t: 'question', id: q.id || uid() }], 'سؤال')
     },
   )
+  const type = fieldOf('type'),
+    key = fieldOf('key'),
+    label = key.parentNode.firstChild,
+    // The choice that the typed letter or number stands for, so a wrong key is seen before it is saved.
+    seen = () => {
+      const options = typedChoices(type.value, fieldOf('choices').value),
+        at = +optionNumber(key.value, options),
+        names = at
+          ? optionNames({ type: type.value, options }, paperLanguage([{ name: fieldOf('name').value }]))
+          : []
+      $('#answerSeen').textContent =
+        at && type.value === 'اختيار' ? names[at - 1] + '. ' + options[at - 1] : ''
+    }
+  dlg.querySelector('form').addEventListener('input', seen)
+  type.onchange = () => {
+    seen()
+    label.data = tr(answerLabels[type.value])
+    $('#questionHint').textContent = tr(questionHints[type.value] || '')
+    $('#questionHint').hidden = !questionHints[type.value]
+    fieldOf('choices').parentNode.hidden = fieldOf('mix').parentNode.hidden = type.value !== 'اختيار'
+  }
+  type.onchange()
 }
 function exams(g) {
   b.require('grade', g)
@@ -6719,7 +6843,12 @@ function newExam(g) {
             ['subject', 'قيد المادة'],
             ['grade', 'قيد الصف'],
             ['level', 'قيد الصعوبة', ['', 'سهل', 'متوسط', 'صعب']],
-            ...questions.map((q, i) => ['q' + i, q.name, 'check']),
+            ...questionTypes.flatMap((type) => {
+              const list = questions.flatMap((q, i) =>
+                q.type === type ? [['q' + i, press.plainText(q.name), 'check']] : [],
+              )
+              return list.length ? [['', '<h4>' + e(type) + '</h4>', 'html'], ...list] : []
+            }),
           ]
         : []),
     ],
@@ -6764,7 +6893,7 @@ function examPage(id, code = 'A') {
   for (const r of list)
     r.scores?.forEach((p, i) => {
       const item = x.models[r.code][i]
-      if (p < item.points) wrong[item.name] = (wrong[item.name] || 0) + 1
+      if (p < item.points) wrong[press.plainText(item.name)] = (wrong[press.plainText(item.name)] || 0) + 1
     })
   const distribution = [0, 0, 0, 0]
   list.forEach((r) => distribution[Math.min(3, Math.floor((r.total * 4) / x.max))]++)
@@ -6811,11 +6940,9 @@ function examPage(id, code = 'A') {
             'ورقة تظليل',
             () =>
               go(() =>
-                paper(
+                leaves(
                   'تظليل ' + code,
-                  '<img style="width:100%;max-height:230mm;object-fit:contain" src="' +
-                    answerSheet(x, code).toDataURL() +
-                    '">',
+                  press.answerPage(x, answerSheet(x, code).toDataURL(), printInfo(x.g)),
                 ),
               ),
             'scan-line',
@@ -6859,31 +6986,104 @@ function examPage(id, code = 'A') {
     )
   )
 }
-function examPaper(x, code, key) {
+// A new exam starts with the look of the last one, so it is chosen once.
+const paperLook = (x) => {
+  if (x.paper) return x.paper
+  const last = all('exam')
+    .filter((y) => y.paper && can('grade', y.g))
+    .sort((p, q) => q.paper.at.localeCompare(p.paper.at))[0]?.paper
+  return last ? { design: last.design, size: last.size, columns: last.columns, phone: last.phone } : {}
+}
+const savePaper = (x, paper) =>
+  b.commit('grade', [{ ...x, paper: { ...paper, at: new Date().toISOString() } }], 'شكل ورقة الامتحان')
+const examTitle = (x, code, key) => x.name + (code ? ' • ' + code : '') + (key ? ' • نموذج الإجابة' : '')
+function examPaper({ id }, code, key) {
+  const x = get('exam', id)
   b.require('grade', x.g)
-  return paper(
-    x.name + ' • ' + code + (key ? ' • نموذج الإجابة' : ''),
-    '<p>الاسم ..................................   الكود ..................</p><p>' +
-      e([x.instructions, many(x.duration, 'دقيقة'), many(x.max, 'درجة')].filter(Boolean).join(' • ')) +
-      '</p>' +
-      x.models[code]
-        .map(
-          (q, i) =>
-            '<section class="question"><b>' +
-            e(i + 1 + '. ' + q.name + ' (' + q.points + ')') +
-            '</b>' +
-            (q.image ? '<div><img src="' + e(q.image) + '"></div>' : '') +
-            '<p>' +
-            e(
-              key
-                ? q.key + ' • ' + q.explain
-                : q.options.length
-                  ? q.options.map((x, i) => i + 1 + ' ـ ' + x).join('     ')
-                  : '........................................................................',
-            ) +
-            '</p></section>',
-        )
-        .join(''),
+  const look = paperLook(x),
+    info = printInfo(x.g),
+    designs = press.examDesigns.map((d) => d[0])
+  return leaves(
+    examTitle(x, code, key),
+    (code ? [code] : examForms).map((c) => press.examPaper(x, c, key, info, look)).join(''),
+    btn('خيارات الورقة', () => paperOptions(x, look), 'settings'),
+    chooser('النموذج', [...examForms.map((c) => [c, 'نموذج ' + c]), ['', 'كل النماذج مع بعض']], code, (c) =>
+      replace(examPaper, x, c, key),
+    ) +
+      tabs(
+        press.examDesigns.map((d) => d[1]),
+        Math.max(0, designs.indexOf(look.design)),
+        (i) => {
+          savePaper(x, { ...look, design: designs[i] })
+          refresh()
+        },
+      ),
+  )
+}
+function paperOptions(x, look) {
+  const questions = x.models.A,
+    lang = look.lang || paperLanguage(questions),
+    words = press.examWords(x, printInfo(x.g), lang),
+    heads = press.examHeads(questions, lang),
+    texts = [
+      ['title', 'عنوان الامتحان'],
+      ['tab', 'الشريط اللي فوق'],
+      ['place', 'السنتر أو المدرسة أو الإدارة'],
+      ['period', 'التاريخ المكتوب'],
+      ['end', 'سطر الختام'],
+    ]
+  form(
+    'خيارات الورقة',
+    [
+      [
+        'size',
+        'حجم الخط',
+        [
+          ['small', 'صغير • يوفّر ورق'],
+          ['normal', 'عادي'],
+          ['large', 'كبير • للصفوف الأولى'],
+        ],
+        look.size || 'normal',
+      ],
+      [
+        'columns',
+        'توزيع الأسئلة',
+        [
+          ['1', 'عمود واحد'],
+          ['2', 'عمودين جنب بعض'],
+        ],
+        look.columns || 1,
+      ],
+      [
+        'lang',
+        'لغة الورقة واتجاهها',
+        [
+          ['', 'حسب لغة الأسئلة'],
+          ['ar', 'عربي'],
+          ['en', 'English'],
+        ],
+        look.lang,
+      ],
+      ['phone', 'رقم التواصل تحت كل صفحة', 'check', look.phone !== false],
+      ['instructions', 'التعليمات', 'area', x.instructions],
+      ['more', 'تعديل كلام الورقة', 'more'],
+      ...texts.map(([k, label]) => [k, label, k === 'title' ? 'area' : 'text', look[k] || words[k]]),
+      ...heads.map(([type, text], i) => [
+        'head' + i,
+        type ? 'عنوان أسئلة: ' + type : 'عنوان الأسئلة',
+        'area',
+        look.heads?.[type] || text,
+      ]),
+    ],
+    (v) => {
+      const next = { ...look, size: v.size, columns: +v.columns, lang: v.lang, phone: v.phone, heads: {} }
+      // Only what the teacher changed is kept, so the rest follows the date and the questions.
+      for (const [k] of texts) next[k] = v[k] === words[k] ? '' : v[k]
+      heads.forEach(([type, text], i) => {
+        if (v['head' + i] && v['head' + i] !== text) next.heads[type] = v['head' + i]
+      })
+      savePaper({ ...x, instructions: v.instructions }, next)
+    },
   )
 }
 function examTimer(x) {
@@ -6958,6 +7158,8 @@ function gradesGrid(x, ss, code) {
 }
 function gradeOne(x, s, code, scans) {
   let qs = x.models[code]
+  const parts = qs.length ? press.sections(qs) : [],
+    lang = examLanguage(x)
   form(
     s.name + ' • ' + code,
     [
@@ -6970,9 +7172,19 @@ function gradeOne(x, s, code, scans) {
         ],
         [
           'q' + i,
-          i + 1 + ' • ' + q.name + (q.options.length ? '' : ' من ' + q.points),
+          press.questionLabel(parts, i) +
+            ' • ' +
+            press.plainText(q.name) +
+            (q.options.length ? '' : ' من ' + q.points),
           q.options.length
-            ? [['', 'راجع'], ['0', 'بلا إجابة'], ...q.options.map((x, j) => [j + 1, x])]
+            ? [
+                ['', 'راجع'],
+                ['0', 'بلا إجابة'],
+                ...optionNames(q, lang).map((name, j) => [
+                  j + 1,
+                  name === q.options[j] ? name : name + ' • ' + q.options[j],
+                ]),
+              ]
             : 'text',
           scans?.[i].answer ?? '',
           !!scans,
@@ -7570,36 +7782,45 @@ function rewards(g) {
       .join('')
   )
 }
+// Ready words for the usual occasions: [occasion, title, reason].
+const praises = [
+  ['تقدير', 'شهادة تقدير', 'تقديرًا لاجتهادك ومثابرتك'],
+  ['تفوّق', 'شهادة تفوّق', 'لتفوّقك وحصولك على أعلى الدرجات'],
+  ['التزام', 'شهادة التزام', 'لالتزامك بالحضور وحل الواجبات'],
+  ['تقدّم', 'شهادة تقدّم', 'للتحسّن الواضح في مستواك'],
+]
 function certificates(ss) {
   form(
     'الشهادات',
     [
-      ['title', 'العنوان', 'text', 'شهادة تقدير'],
-      ['body', 'النص', 'area', 'تقديرًا لاجتهادك ومثابرتك'],
+      ['occasion', 'المناسبة', praises.map((x, i) => [i, x[0]])],
+      ['title', 'العنوان', 'text', praises[0][1]],
+      ['body', 'النص', 'area', praises[0][2]],
       ...ss.map((s, i) => ['s' + i, s.name, 'check', true]),
     ],
-    (v) =>
+    (v) => {
+      const names = ss.filter((s, i) => v['s' + i]).map((s) => s.name)
+      check(names.length, 'اختر طالبًا واحدًا على الأقل')
       go(() =>
-        paper(
+        leaves(
           v.title,
-          ss
-            .filter((s, i) => v['s' + i])
-            .map(
-              (s) =>
-                '<section style="text-align:center;border:5px double #b98d32;padding:40px;break-inside:avoid"><h2>' +
-                e(v.title) +
-                '</h2><h1>' +
-                e(s.name) +
-                '</h1><p>' +
-                e(v.body) +
-                '</p><br>' +
-                e(cfg().name) +
-                '</section>',
-            )
-            .join(''),
+          press.certificatePages(
+            names,
+            { title: v.title, body: v.body, date: longDate(day()) },
+            printInfo(),
+            lookOf('award'),
+          ),
+          '',
+          designTabs('award', press.certificateDesigns),
+          true,
         ),
-      ),
+      )
+    },
+    'معاينة',
   )
+  fieldOf('occasion').onchange = (ev) => {
+    ;[, fieldOf('title').value, fieldOf('body').value] = praises[ev.target.value]
+  }
 }
 function chooseGroup(fn) {
   const list = groups()
@@ -7637,22 +7858,77 @@ function reportStudent(s) {
 function studentPaper(s, v) {
   b.require('report', null, s)
   personal('member', s)
-  const due = v.finance && can('finance') ? owedTotal(s) : 0
-  return paper(
-    'تقرير الطالب • ' + sname(s),
-    '<p>' +
-      e(longDate(v.from) + ' – ' + longDate(v.to)) +
-      '</p>' +
-      academic(s, 'الأداء', v.from, v.to) +
-      '<h3>خطة المتابعة</h3><p>' +
-      e(v.plan || 'مراجعة الدروس المحددة وإعادة حل التدريبات.') +
-      '</p><p>' +
-      e(v.note) +
-      '</p>' +
-      (v.finance && can('finance')
-        ? '<p>' + (due ? 'الرصيد المستحق الآن • ' + fmt(due) : 'لا توجد مبالغ مستحقة') + '</p>'
-        : '') +
-      (cfg().sign ? '<img class="photo" src="' + e(cfg().sign) + '">' : ''),
+  const due = v.finance && can('finance') ? owedTotal(s) : 0,
+    x = stats(s, v.from, v.to),
+    asked = x.hw.filter((r) => ![0, 4].includes(r.status)),
+    handed = x.hw.filter((r) => [1, 2].includes(r.status)).length,
+    share = (n, all) => (all ? Math.round((100 * n) / all) : null),
+    average = x.ratios.length ? Math.round(x.ratios.reduce((n, r) => n + r, 0) / x.ratios.length) : null,
+    title = 'تقرير الطالب • ' + sname(s)
+  return sheetPage(
+    title,
+    press.letterhead(printInfo()) +
+      press.titled('تقرير الطالب') +
+      press.reportBody(
+        {
+          student: {
+            ...get('student', s),
+            group: personal('member', s)
+              .filter((m) => active(m, day()))
+              .map((m) => gname(m.g))
+              .join(' • '),
+          },
+          period: longDate(v.from) + ' – ' + longDate(v.to),
+          figures: [
+            [
+              'الحضور',
+              x.a.length ? x.present + ' من ' + x.a.length : '—',
+              [
+                !x.a.length && 'مفيش حصص في الفترة',
+                x.late && 'التأخير ' + x.late,
+                x.part && 'المشاركة ' + x.part,
+              ]
+                .filter(Boolean)
+                .join(' • '),
+              share(x.present, x.a.length),
+            ],
+            [
+              'متوسط الامتحانات',
+              average == null ? '—' : average + '٪',
+              x.scores.length ? many(x.scores.length, 'امتحان') : 'لسه مفيش نتايج',
+              average,
+            ],
+            [
+              'الواجبات',
+              asked.length ? handed + ' من ' + asked.length : '—',
+              asked.length ? 'واجبات مسلّمة' : 'لا واجبات',
+              share(handed, asked.length),
+            ],
+          ],
+          exams: x.exams.map((r) => [
+            get('exam', r.exam).name,
+            longDate(r.date),
+            r.status === 'مرصود' ? r.total + ' / ' + r.max : r.status,
+            r.status === 'مرصود' ? Math.round((100 * r.total) / r.max) : null,
+          ]),
+          change: x.delta == null ? '' : 'التغير عن السابق • ' + x.delta + ' نقطة مئوية',
+          lessons: [...x.lessons].map(([n, [got, max, count]]) => [
+            n,
+            got + '/' + max,
+            count,
+            got / max >= 0.75 ? 'نقطة قوة' : 'مراجعة',
+          ]),
+          plan: v.plan || 'مراجعة الدروس المحددة وإعادة حل التدريبات.',
+          note: v.note,
+          money:
+            v.finance && can('finance')
+              ? due
+                ? 'الرصيد المستحق الآن • ' + fmt(due)
+                : 'لا توجد مبالغ مستحقة'
+              : '',
+        },
+        printInfo(),
+      ),
   )
 }
 function batchReports(g) {
@@ -7704,7 +7980,17 @@ function batchReports(g) {
       })
       check(list.length, 'لا يوجد طلاب')
       b.commit('export', [], 'تجهيز تقارير منفصلة')
-      device.reports(JSON.stringify({ students: list, teacher: cfg().name, logo: cfg().logo }))
+      const info = printInfo()
+      device.reports(
+        JSON.stringify({
+          students: list,
+          teacher: info.teacher,
+          details: [info.specialty, info.center, info.contact].filter(Boolean).join(' • '),
+          logo: info.logo,
+          color: info.color,
+          accent: press.accentOf(info.color),
+        }),
+      )
     },
     'حفظ الملفات',
     '<p>الأرشيف للمدرّس فقط. أرسل لكل أسرة ملف ابنها منفردًا. لا يتضمن التقرير الجماعي معلومات مالية أو ملاحظات داخلية.</p>',
@@ -7838,12 +8124,14 @@ function cardCode(s) {
   const c = document.createElement('canvas')
   JsBarcode(c, s.token.split('-').join('').slice(0, 20), {
     format: 'CODE128',
-    height: 55,
+    height: 70,
     width: 3,
     displayValue: false,
-    margin: 25,
+    margin: 12,
+    marginLeft: 32,
+    marginRight: 32,
   })
-  return '<img style="width:100%;height:12mm;border-radius:0" src="' + c.toDataURL() + '">'
+  return c.toDataURL()
 }
 function cards(a) {
   check(a.length, 'لا يوجد طلاب')
@@ -7861,41 +8149,28 @@ function cards(a) {
         a = [s]
       }
       go(() =>
-        paper(
+        leaves(
           'كارنيهات الطلاب',
-          '<div class="cards">' +
-            a
-              .map(
-                (s) =>
-                  '<div class="card" style="--cardcolor:' +
-                  (/^#[0-9a-f]{6}$/i.test(cfg().color) ? cfg().color : '#503CE4') +
-                  '"><div class="row cardBrand" style="color:var(--cardcolor)' +
-                  '">' +
-                  (cfg().logo ? '<img style="height:35px" src="' + e(cfg().logo) + '">' : ic('book-open')) +
-                  '<div><b>' +
-                  e(cfg().name) +
-                  '</b>' +
-                  teacherDetails() +
-                  '</div></div><div class="row studentLine">' +
-                  (s.photo ? '<img class="photo" src="' + e(s.photo) + '">' : '') +
-                  '<div><h2>' +
-                  e(s.name) +
-                  '</h2><b>كود ' +
-                  s.code +
-                  '</b><small>' +
-                  e(
-                    personal('member', s.id)
-                      .filter((m) => active(m, day()))
-                      .map((m) => gname(m.g))
-                      .join(' • '),
-                  ) +
-                  '</small></div></div>' +
-                  e(v.subtitle) +
-                  (v.token ? cardCode(s) : '') +
-                  '</div>',
-              )
-              .join('') +
-            '</div>',
+          press.cardPages(
+            a.map((s) => {
+              const own = personal('member', s.id)
+                .filter((m) => active(m, day()))
+                .map((m) => get('group', m.g))
+              return {
+                name: s.name,
+                code: s.code,
+                photo: s.photo,
+                group: own.map(groupLabel).join(' • '),
+                year: own[0]?.academicYear ? yearLabel(own[0].academicYear) : '',
+                note: v.subtitle,
+                bars: v.token ? cardCode(s) : '',
+              }
+            }),
+            printInfo(),
+            lookOf('card'),
+          ),
+          '',
+          designTabs('card', press.cardDesigns),
         ),
       )
     },
@@ -8640,17 +8915,6 @@ async function portrait(file) {
   })()
   picCache.set(file, job)
   return job
-}
-function teacherDetails() {
-  const c = cfg()
-  return (
-    '<div class="teacherDetails">' +
-    [c.specialty, c.center, c.contact, c.location]
-      .filter(Boolean)
-      .map((x) => '<bdi>' + e(x) + '</bdi>')
-      .join(' · ') +
-    '</div>'
-  )
 }
 function cloudPanel() {
   if (!device || space !== 'main' || !owner()) return ''

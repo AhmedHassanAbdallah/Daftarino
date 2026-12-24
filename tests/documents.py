@@ -28,7 +28,7 @@ with sync_playwright() as pp:
     const css=getComputedStyle(el)
     return css.backgroundColor==='rgb(255, 255, 255)' && css.colorScheme.includes('light')
    })''')
-   file=out/(name+'.pdf') if not dark else Path('build/dark-print')/(name+'.pdf')
+   file=Path('build/dark-print' if dark else 'build/documents')/(name+'.pdf')
    file.parent.mkdir(exist_ok=True,parents=True)
    p.pdf(path=str(file),format='A4',print_background=True)
    p.emulate_media(media='screen')
