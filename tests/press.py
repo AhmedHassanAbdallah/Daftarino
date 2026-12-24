@@ -5,16 +5,16 @@ from pathlib import Path
 out=Path('build/press');out.mkdir(exist_ok=True,parents=True)
 # The first exams are kept in samples/, for a person to look at.
 samples=Path(os.getenv('SAMPLES_DIR','samples'));samples.mkdir(exist_ok=True)
-EN=[('اختيار','What do you do .......... school?',['after','keep','tidy'],'1'),
- ('اختيار','She is .......... . She makes her friends laugh.',['helpful','tall','funny'],'3'),
- ('اختيار','The baker .......... delicious food.',['bakes','travels','visits'],'1'),
- ('اختيار','My father .......... me to school.',['takes','take','taking'],'1'),
- ('اختيار','Lana .......... my best friend.',['am','is','are'],'2'),
- ('اختيار','She .......... straight hair.',['is','have','has'],'3'),
- ('رتّب','your - What - is - name?',[],'What is your name?'),
- ('رتّب','your - hand - Raise - when - the teacher - asks.',[],'Raise your hand when the teacher asks.'),
- ('رتّب','bakes - delicious - food - *The* - baker.',[],'The baker bakes delicious food.'),
- ('رتّب','reads - My - a story - grandmother - me.',[],'My grandmother reads me a story.')]
+EN=[('اختيار','We .......... football after lunch.',['play','eat','read'],'1'),
+ ('اختيار','The sky is .......... . There are no clouds today.',['noisy','sleepy','blue'],'3'),
+ ('اختيار','My uncle .......... a red car.',['drives','wears','sings'],'1'),
+ ('اختيار','The children .......... to the park on Friday.',['goes','go','going'],'2'),
+ ('اختيار','I .......... nine years old.',['am','is','are'],'1'),
+ ('اختيار','A spider .......... eight legs.',['have','is','has'],'3'),
+ ('رتّب','you - Where - do - live?',[],'Where do you live?'),
+ ('رتّب','the window - Open - for - fresh air.',[],'Open the window for fresh air.'),
+ ('رتّب','drinks - cold - milk - *The* - cat.',[],'The cat drinks cold milk.'),
+ ('رتّب','flowers - My - plants - in the garden - father.',[],'My father plants flowers in the garden.')]
 AR=[('اختيار','ناتج جمع 125 + 375 يساوي ..........',['400','500','600','250'],'2'),
  ('اختيار','العدد الأولي من بين الأعداد الآتية هو ..........',['9','15','17','21'],'3'),
  ('اختيار','محيط مربع طول ضلعه 6 سم يساوي .......... سم',['12','24','36','18'],'2'),
@@ -101,7 +101,7 @@ with sync_playwright() as pp:
   assert p.get_attribute('.leaf','dir')==('ltr' if english else 'rtl')
   assert p.locator('.leaf .options b').first.inner_text()==('a' if english else 'أ')
   # The first word of an English sentence is underlined for the student, and so is a word between two stars.
-  assert p.locator('.leaf .text u').all_inner_texts()==(['What','Raise','The','My'] if english else ['خمسة'])
+  assert p.locator('.leaf .text u').all_inner_texts()==(['Where','Open','The','My'] if english else ['خمسة'])
   assert '*' not in p.inner_text('.leaf')
   p.select_option('main select','');assert pages('all-'+name)==4
   assert [x.strip() for x in p.locator('.leaf .model b').all_inner_texts()]==['A','B','C','D']
