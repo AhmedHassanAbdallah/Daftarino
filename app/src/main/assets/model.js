@@ -118,6 +118,14 @@ export const plans = [
   'كورس مكثف',
   'عائلي',
 ]
+// Reasons that stop an attendance mark until somebody decides about the student's plan.
+export const stops = {
+  none: 'فعّل الاشتراك أولًا',
+  used: 'انتهت الحصص • راجع الباقة',
+  cycle: 'انتهت حصص الدورة الأصلية',
+  frozen: 'الاشتراك مجمد',
+  limit: 'تجاوز حد الدين',
+}
 export const rights = {
   مالك: '*',
   مدرس: 'read roster attend teach grade report',
@@ -455,7 +463,7 @@ export class Book {
       let profile = this.get('student', id),
         delta = totals(a)
       if (profile?.limit != null && delta.debt > 0 && a.some((x) => x.fee > 0))
-        check(this.balance(id).debt + delta.debt <= profile.limit, 'تجاوز حد الدين')
+        check(this.balance(id).debt + delta.debt <= profile.limit, stops.limit)
       if (delta.wallet < 0) check(this.balance(id).wallet + delta.wallet >= 0, 'رصيد المحفظة لا يكفي')
     }
   }
@@ -724,7 +732,7 @@ export class Book {
           'due-' + x.id,
         )
       } catch (err) {
-        if (err.message !== 'تجاوز حد الدين') throw err
+        if (err.message !== stops.limit) throw err
       }
     }
   }
@@ -736,7 +744,20 @@ export class Book {
       this.remaining(sub) <= 0
     )
   }
-  renew(id, automatic = false, from = this.day()) {
+  // Where a manual renewal starts when no other date is chosen.
+  renewalStart(sub) {
+    const now = this.day(),
+      next = addDays(sub.end, 1)
+    if (now <= sub.end && !this.usedUp(sub)) return next
+    const last = this.all('attendance', 's', sub.s)
+      .filter((x) => x.g === sub.g && (x.units || x.fee) && x.date >= sub.start)
+      .reduce((d, x) => (x.date > d ? x.date : d), '')
+    if (now <= sub.end) return last < now ? now : addDays(last, 1)
+    // A pupil who comes back after a long break should not pay for the weeks of absence.
+    return now <= addDays(sub.end, 7) ? next : now
+  }
+  // `from` moves a manual renewal later; `terms` replaces the old price and count of the same plan.
+  renew(id, automatic = false, from = '', terms) {
     const sub = this.get('sub', id)
     this.require('finance', sub.g, sub.s)
     check(!sub.transferredTo, 'نُقلت حقوق الباقة إلى مجموعة أخرى')
@@ -769,15 +790,18 @@ export class Book {
       }
       return this.commit('finance', rows, 'تجديد الأسرة', 'family-' + sub.familyId)
     }
+    const plan = terms ? { ...terms } : sub.plan
+    check(plan.plan === sub.plan.plan, 'نظام المجموعة اتغيّر، سجّل اشتراك جديد')
     let start = addDays(sub.end, 1)
     // A package that ran out early restarts right after its last counted lesson.
-    const early = !automatic && from <= sub.end && this.usedUp(sub)
+    const wanted = from || this.day(),
+      early = !automatic && wanted <= sub.end && this.usedUp(sub)
     if (early) {
       const last = this.all('attendance', 's', sub.s)
         .filter((x) => x.subscription === id && x.units)
         .reduce((latest, x) => (x.date > latest ? x.date : latest), sub.start)
-      start = last < from ? from : addDays(last, 1)
-    }
+      start = last < wanted ? wanted : addDays(last, 1)
+    } else if (!automatic && from > start) start = from
     check(!automatic || (sub.auto && start <= this.day()), 'لم يحن الموعد')
     check(
       this.members(sub.g, start).some((m) => m.s === sub.s),
@@ -789,13 +813,24 @@ export class Book {
       sub.plan.plan === 'شهري'
         ? new Date(Date.UTC(+start.slice(0, 4), +start.slice(5, 7), 0)).toISOString().slice(0, 10)
         : addDays(start, days)
-    const fee = sub.familyId ? sub.share : quote(sub.plan, this.get('student', sub.s), start),
+    const fee = quote(plan, this.get('student', sub.s), start),
       next = uid()
     const carried = sub.carry ? Math.max(0, this.remaining(sub)) : 0
-    const units = sub.plan.plan === 'باقة' ? sub.plan.count : 0
+    const units = plan.plan === 'باقة' ? plan.count : 0
     const shared = { s: sub.s, g: sub.g }
     const rows = [
-      { ...sub, id: next, previous: id, start, end, due: start, freeze: null, plannedEnd: undefined },
+      {
+        ...sub,
+        id: next,
+        previous: id,
+        start,
+        end,
+        due: start,
+        freeze: null,
+        plannedEnd: undefined,
+        plan,
+        share: fee,
+      },
       {
         ...shared,
         t: 'entry',
@@ -803,8 +838,8 @@ export class Book {
         sub: next,
         fee,
         units: units + carried,
-        label: 'تجديد ' + sub.plan.plan,
-        terms: sub.plan,
+        label: 'تجديد ' + plan.plan,
+        terms: plan,
       },
     ]
     if (carried)
@@ -966,7 +1001,9 @@ export class Book {
       if (old?.state === state && free === !!old?.free && !out && !cancel) continue
       if (!cancel && (trial || makeup) && attending(state) && !attending(old?.state))
         this.checkGuest(s, lesson, makeup)
-      const when = new Date().toISOString(),
+      // Times are real only while the lesson is taking place, not when an old one is recorded later.
+      const live = date === this.day(),
+        when = live ? new Date().toISOString() : null,
         inside = attending(state),
         was = attending(old?.state)
       const pinned = old?.subscription ? this.get('sub', old.subscription) : null
@@ -997,22 +1034,22 @@ export class Book {
         units = 0
       if (charge) {
         if (sub) {
-          check(!sub.freeze || date > sub.freeze, 'الاشتراك مجمد')
+          check(!sub.freeze || date > sub.freeze, stops.frozen)
           if (policy.plan === 'باقة') {
             if (account.id !== sub.id && !old?.units) {
               const original =
                 this.get('entry', sub.id)?.units ??
                 this.all('entry', 's', s).find((x) => x.sub === sub.id && x.sourceSub)?.units
               const used = this.all('attendance', 's', s).filter((r) => r.subscription === sub.id)
-              check(original + sum(used, 'units') > 0, 'انتهت حصص الدورة الأصلية')
+              check(original + sum(used, 'units') > 0, stops.cycle)
             }
-            check(this.remaining(account) - (old?.units || 0) > 0, 'انتهت الحصص • راجع الباقة')
+            check(this.remaining(account) - (old?.units || 0) > 0, stops.used)
             units = -1
           }
         } else {
           check(
             !plans.slice(2, 7).concat(['كورس مكثف', 'عائلي']).includes(policy.plan),
-            'فعّل الاشتراك أولًا',
+            stops.none,
           )
           fee = rate
         }
@@ -1024,7 +1061,7 @@ export class Book {
       let delta = fee - (old?.fee || 0),
         diff = units - (old?.units || 0)
       if (delta > 0 && student.limit != null)
-        check(this.balance(s).debt + delta <= student.limit, 'تجاوز حد الدين')
+        check(this.balance(s).debt + delta <= student.limit, stops.limit)
       if (delta || diff)
         rows.push({
           t: 'entry',
@@ -1062,7 +1099,9 @@ export class Book {
           state === 2
             ? old?.state === 2
               ? old.late
-              : Math.max(0, mins(clock(lesson.tz)) - mins(lesson.time))
+              : live
+                ? Math.max(0, mins(clock(lesson.tz)) - mins(lesson.time))
+                : 0
             : 0,
       })
     }
@@ -1084,7 +1123,8 @@ export class Book {
     check(this.visible(s), 'طالب خارج النطاق')
     const ledger = this.all('entry', 's', s).filter((x) => this.inScope(x))
     const charges = new Map(),
-      linked = new Map()
+      linked = new Map(),
+      monthly = new Map()
     let unassigned = 0
     for (const row of ledger) {
       if (row.item) {
@@ -1095,19 +1135,223 @@ export class Book {
         continue
       }
       if (row.fee > 0) charges.set(row.id, { ...row, left: row.fee })
-      const source = row.appliedTo || (row.reverse && this.get('entry', row.reverse)?.appliedTo)
-      if (source) linked.set(source, (linked.get(source) || 0) + (row.paid || 0))
-      else unassigned += row.paid || 0
-      if (row.fee < 0) unassigned -= row.fee
+      // A correction belongs to whatever the corrected row belonged to.
+      const origin = this.get('entry', row.reverse) || row,
+        source = origin.appliedTo || (origin.fee > 0 && origin !== row ? origin.id : ''),
+        amount = (row.paid || 0) - Math.min(0, row.fee || 0)
+      if (!amount) continue
+      if (source) linked.set(source, (linked.get(source) || 0) + amount)
+      else if (origin.billMonth) {
+        const key = origin.billMonth + origin.g
+        monthly.set(key, (monthly.get(key) || 0) + amount)
+      } else unassigned += amount
     }
+    const take = (charge, held) => {
+      const part = Math.max(0, Math.min(charge.left, held))
+      charge.left -= part
+      return held - part
+    }
+    // Money paid for one month clears that month first.
     for (const charge of charges.values()) {
       if (charge.item) continue
       charge.left -= linked.get(charge.id) || 0
-      const applied = Math.max(0, Math.min(charge.left, unassigned))
-      unassigned -= applied
-      charge.left -= applied
+      if (charge.left < 0) {
+        unassigned -= charge.left
+        charge.left = 0
+      }
+      const key = this.billedMonth(charge) + charge.g
+      if (monthly.get(key) > 0) monthly.set(key, take(charge, monthly.get(key)))
     }
+    for (const held of monthly.values()) unassigned += held
+    for (const charge of charges.values()) if (!charge.item) unassigned = take(charge, unassigned)
     return [...charges.values()].filter((r) => r.left > 0)
+  }
+  // The day a ledger row belongs to: its own month, its subscription, its lesson, or its date.
+  billedOn(row) {
+    const source = this.get('entry', row.reverse) || row,
+      x = this.get('entry', source.appliedTo) || source
+    if (x.billMonth) return x.billMonth + '-01'
+    return this.get('sub', x.sub)?.start || this.get('lesson', x.l)?.date || x.date || ''
+  }
+  billedMonth(row) {
+    return this.billedOn(row).slice(0, 7)
+  }
+  // Monthly fees that were taught, or are being taught now, but never entered the ledger: student → months.
+  unbilled(g, date = this.day(), back = 6) {
+    const group = this.get('group', g),
+      out = new Map()
+    if (group?.plan !== 'شهري' || group.archived) return out
+    const planned = new Set(),
+      held = new Set(),
+      fees = new Map()
+    for (const x of this.all('lesson', 'g', g)) {
+      if (x.cancel) continue
+      planned.add(x.date.slice(0, 7))
+      if (x.started || x.closed || this.all('attendance', 'l', x.id).some((a) => a.state))
+        held.add(x.date.slice(0, 7))
+    }
+    for (const x of this.all('entry', 'g', g)) {
+      if (!x.s || !x.fee || x.item || x.booking) continue
+      const key = this.billedMonth(x) + x.s
+      fees.set(key, (fees.get(key) || 0) + x.fee)
+    }
+    const members = this.all('member', 'g', g).filter((m) => m.start !== m.end)
+    let start = date.slice(0, 8) + '01'
+    for (let i = 0; i <= back; i++) {
+      const month = start.slice(0, 7),
+        end = monthEnd(start)
+      if (i ? held.has(month) : !planned.size || planned.has(month))
+        for (const m of members) {
+          if (m.start > end || (m.end && m.end <= start) || fees.get(month + m.s)) continue
+          const student = this.get('student', m.s)
+          if (!student || student.trash) continue
+          if (this.all('sub', 's', m.s).some((x) => x.g === g && x.start <= end && x.end >= start)) continue
+          const from = m.start > start ? m.start : start,
+            fee = quote(group, student, from),
+            rows = out.get(m.s) || []
+          if (!fee || rows.some((x) => x.month === month)) continue
+          rows.unshift({ g, month, from, end, date: from, fee })
+          out.set(m.s, rows)
+        }
+      start = addDays(start, -1).slice(0, 8) + '01'
+    }
+    return out
+  }
+  // Everything a student still owes, oldest first. `unbilled` rows are not in the ledger yet.
+  owed(s, date = this.day()) {
+    const rows = this.openCharges(s).map((x) => ({
+      charge: x.id,
+      g: x.g,
+      item: x.item,
+      label: x.label,
+      month: x.sub && this.get('sub', x.sub)?.plan.plan === 'شهري' ? this.billedMonth(x) : '',
+      date: this.billedOn(x),
+      left: x.left,
+    }))
+    let credit = Math.max(0, -this.balance(s).debt)
+    for (const g of new Set(this.all('member', 's', s).map((m) => m.g))) {
+      if (!allowed(this.user, 'read', this.get('group', g), s)) continue
+      for (const x of this.unbilled(g, date).get(s) || []) {
+        const used = Math.min(credit, x.fee)
+        credit -= used
+        if (x.fee > used) rows.push({ ...x, label: 'اشتراك شهري', left: x.fee - used, unbilled: true })
+      }
+    }
+    return rows.sort((x, y) => x.date.localeCompare(y.date))
+  }
+  // A small copy with only the records that one student's payment can touch.
+  draft(s, l, batch) {
+    const rows = ['settings', 'group', 'receipt'].flatMap((t) => this.all(t)),
+      own = ['member', 'sub', 'entry', 'order', 'attendance'].flatMap((t) => this.all(t, 's', s)),
+      lessons = new Set([l, ...own.map((x) => x.l)])
+    for (const id of lessons) if (this.get('lesson', id)) rows.push(this.get('lesson', id))
+    // The debt limit is judged on the whole payment, not on the fee alone before it is paid.
+    rows.push({ ...this.get('student', s), limit: null }, ...own)
+    const copy = new Book(rows, (added) => batch.push(...added.filter((x) => x.t !== 'log')))
+    copy.user = this.user
+    return copy
+  }
+  // Prepares what one student pays: the oldest dues first, or one month of one group when `month` is set.
+  // Taught months that the money reaches are billed, and whatever is left stays as credit.
+  settlingOne({ s, value = 0, discount = 0, bill }, options, key) {
+    const { method = 'نقد', ref = '', date, box, l, g, month = '', type = 'سداد' } = options
+    this.require('pay', null, s)
+    check(
+      Number.isSafeInteger(value) && value >= 0 && Number.isSafeInteger(discount) && discount >= 0,
+      'أدخل مبلغًا موجبًا',
+    )
+    check(value || discount || bill, 'اكتب المبلغ')
+    check(['سداد', 'محفظة'].includes(type), 'بند غير معروف')
+    const rows = [],
+      copy = this.draft(s, l, rows),
+      months = [],
+      items = []
+    const activate = (x) => {
+      copy.subscribe(s, x.g, x.from, x.end, { due: x.from })
+      months.push(x)
+    }
+    if (bill) activate(bill)
+    else if (!month) {
+      let reach = value + discount
+      for (const due of this.owed(s)) {
+        if (reach <= 0) break
+        if (due.unbilled) {
+          if (!allowed(this.user, 'finance', this.get('group', due.g), s)) continue
+          activate(due)
+        }
+        reach -= due.left
+      }
+    }
+    const open = () =>
+      copy
+        .openCharges(s)
+        .filter((x) => !month || (x.g === g && !x.item && copy.billedMonth(x) === month))
+        .sort((x, y) => copy.billedOn(x).localeCompare(copy.billedOn(y)))
+    const tag = month ? { billMonth: month } : {}
+    if (discount) {
+      const cuts = []
+      let left = discount
+      const cut = (part, x) => {
+        cuts.push({ t: 'entry', id: uid(), s, g: x?.g || g, fee: -part, appliedTo: x?.id, label: 'خصم', ...tag })
+        left -= part
+      }
+      for (const x of open()) if (left > 0 && !x.item) cut(Math.min(left, x.left), x)
+      if (left > 0) cut(left)
+      copy.commit('finance', cuts, 'خصم')
+    }
+    let left = value
+    for (const x of open()) {
+      const part = Math.min(left, x.left)
+      if (part <= 0) break
+      // A copy of a printed book is settled in full or not at all.
+      if (x.item && (part < x.left || !allowed(this.user, 'finance', this.get('group', x.g), s))) continue
+      items.push({ s, g: x.g, value: part, type, appliedTo: x.id, box, date, l })
+      left -= part
+    }
+    if (left > 0) {
+      check(type === 'سداد', 'راجع الرصيد والمستحق')
+      const home = this.all('member', 's', s).filter((m) => active(m, this.day()))[0]?.g
+      items.push({ s, g: g || home, value: left, type, box, date, l })
+    }
+    if (items.length) copy.payment(items, method, ref, key)
+    for (const x of rows) {
+      if (x.t !== 'entry' || !x.receipt) continue
+      Object.assign(x, tag)
+      const sub = copy.get('sub', copy.get('entry', x.appliedTo)?.sub)
+      if (sub?.plan.plan === 'شهري')
+        x.detail = 'اشتراك شهر ' + +sub.start.slice(5, 7) + '/' + sub.start.slice(0, 4)
+    }
+    return {
+      rows,
+      months,
+      credit: Math.max(0, left),
+      debt: copy.balance(s).debt,
+      right: months.length || discount || rows.some((x) => x.t === 'order') ? 'finance' : 'pay',
+    }
+  }
+  // One receipt for one student, or for siblings who pay together. Nothing is saved here.
+  settling(parts, options = {}, key = uid()) {
+    check(parts.length && new Set(parts.map((x) => x.s)).size === parts.length, 'أدخل التوزيع')
+    const plans = parts.map((x) => this.settlingOne(x, options, key)),
+      all = plans.flatMap((x) => x.rows),
+      items = all.filter((x) => x.t === 'entry' && x.receipt),
+      receipt = all.find((x) => x.t === 'receipt'),
+      rows = all.filter((x) => x.t !== 'receipt')
+    if (receipt) rows.push({ ...receipt, items })
+    return {
+      rows,
+      items,
+      months: plans.flatMap((x) => x.months),
+      credit: sum(plans, 'credit'),
+      debt: sum(plans, 'debt'),
+      right: plans.some((x) => x.right === 'finance') ? 'finance' : 'pay',
+    }
+  }
+  settle(parts, options = {}, key = uid()) {
+    if (this.get('log', key)) return
+    const { rows, right } = this.settling(parts, options, key)
+    this.commit(right, rows, 'تحصيل', key)
+    return key
   }
   refundable(original) {
     if (original?.item || !original?.receipt || original.label !== 'سداد' || !(original.cash > 0)) return 0

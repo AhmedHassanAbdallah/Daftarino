@@ -631,3 +631,215 @@ test('spreadsheet import restores the zero that Excel removes', () => {
   )
   assert.equal(previewImport(rows, { name: 0, phone: 1 }, accepted).errors.length, 2)
 })
+test('one payment clears the oldest dues, bills the taught months and keeps the rest as credit', () => {
+  const b = base('شهري', 30000),
+    d = b.day(),
+    month = (n) => {
+      const first = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1 + n, 1))
+      return first.toISOString().slice(0, 7)
+    },
+    s = b.student('منى', 'g', {}, month(-2) + '-10'),
+    other = b.student('سعاد', 'g', {}, month(-2) + '-10')
+  for (const n of [-2, -1, 0])
+    b.commit('attend', [b.lesson('g', month(n) + '-15', '10:00', { closed: n < 0 })], 'lesson')
+  assert.deepEqual(
+    b.owed(s).map((x) => [x.month, x.left, x.unbilled]),
+    [-2, -1, 0].map((n) => [month(n), 30000, true]),
+  )
+  const plan = b.settling([{ s, value: 45000 }])
+  assert.equal(b.all('entry').length, 0)
+  assert.deepEqual(
+    plan.items.map((x) => [x.paid, x.after, x.detail]),
+    [
+      [30000, 30000, 'اشتراك شهر ' + +month(-2).slice(5) + '/' + month(-2).slice(0, 4)],
+      [15000, 15000, 'اشتراك شهر ' + +month(-1).slice(5) + '/' + month(-1).slice(0, 4)],
+    ],
+  )
+  assert.equal(b.settle([{ s, value: 45000 }], { method: 'InstaPay' }, 'P1'), 'P1')
+  assert.equal(b.settle([{ s, value: 45000 }], { method: 'InstaPay' }, 'P1'), undefined)
+  assert.equal(b.all('receipt').length, 1)
+  assert.equal(b.all('sub', 's', s).length, 2)
+  assert.deepEqual(
+    b.owed(s).map((x) => [x.month, x.left, !!x.unbilled]),
+    [
+      [month(-1), 15000, false],
+      [month(0), 30000, true],
+    ],
+  )
+  // Every part of the payment is attached to the month it paid.
+  const paid = b.all('entry', 's', s).filter((x) => x.paid)
+  assert.deepEqual(
+    paid.map((x) => [b.billedMonth(x), x.paid]),
+    [
+      [month(-2), 30000],
+      [month(-1), 15000],
+    ],
+  )
+  b.settle([{ s, value: 60000 }])
+  assert.deepEqual(b.owed(s), [])
+  assert.equal(b.balance(s).debt, -15000)
+  assert.equal(b.owed(other).length, 3)
+  // A collector may record money but may not bill new months.
+  b.commit('owner', [{ t: 'user', id: 'c', name: 'محصل', role: 'مساعد', collect: true }], 'collector')
+  b.user = b.get('user', 'c')
+  b.settle([{ s: other, value: 30000 }])
+  assert.equal(b.all('sub', 's', other).length, 0)
+  b.user = { role: 'مالك', id: 'owner' }
+  assert.equal(b.balance(other).debt, -30000)
+  assert.equal(b.owed(other).length, 2)
+})
+test('dues ignore months without lessons, paused members, full grants and cancelled fees', () => {
+  const b = base('شهري', 30000),
+    d = b.day(),
+    first = d.slice(0, 8) + '01',
+    before = addDays(first, -1).slice(0, 7)
+  const s = b.student('أ', 'g', {}, before + '-01'),
+    grant = b.student('ب', 'g', { pct: 100 }, before + '-01')
+  // No timetable at all: only the current month is expected.
+  assert.deepEqual(
+    b.owed(s).map((x) => x.month),
+    [d.slice(0, 7)],
+  )
+  assert.deepEqual(b.owed(grant), [])
+  b.commit('attend', [b.lesson('g', before + '-12', '10:00', { closed: true })], 'lesson')
+  assert.deepEqual(
+    b.owed(s).map((x) => x.month),
+    [before],
+  )
+  b.commit('finance', [{ t: 'entry', id: 'f', s, g: 'g', fee: 5000, billMonth: before, label: 'رسوم' }], 'fee')
+  assert.deepEqual(
+    b.owed(s).map((x) => [x.charge, x.left]),
+    [['f', 5000]],
+  )
+  b.commit('finance', [{ t: 'entry', id: 'r', s, g: 'g', fee: -5000, reverse: 'f', label: 'عكس' }], 'undo')
+  assert.deepEqual(
+    b.owed(s).map((x) => [x.month, x.left, x.unbilled]),
+    [[before, 30000, true]],
+  )
+  assert.equal(b.unbilled('g', d, 0).size, 0)
+})
+test('a printed book is paid in full or left for later, and a debt limit judges the whole payment', () => {
+  const b = base('شهري', 30000),
+    d = b.day(),
+    s = b.student('م', 'g', { limit: 0 })
+  b.commit('finance', [{ t: 'product', id: 'p', name: 'الجبر', initial: 5, price: 4000, cost: 1000 }], 'book')
+  b.settle([{ s, value: 30000 }])
+  assert.equal(b.balance(s).debt, 0)
+  b.commit('owner', [{ ...b.get('student', s), limit: null }], 'no limit')
+  fulfill(b, { id: 'o', s, g: 'g', product: 'p' }, 'تسليم آجل')
+  assert.deepEqual(
+    b.owed(s).map((x) => [x.item, x.left]),
+    [['o', 4000]],
+  )
+  b.settle([{ s, value: 1000 }])
+  assert.equal(b.get('order', 'o').status, 'استلم ولم يدفع')
+  b.settle([{ s, value: 4000 }])
+  assert.equal(b.get('order', 'o').status, 'مكتمل')
+  assert.equal(b.all('sub', 's', s)[0].start, d)
+  assert.equal(b.balance(s).debt, -1000)
+})
+test('a manual renewal suggests a fair start and accepts another one', () => {
+  const b = base(),
+    d = b.day(),
+    s = b.student('ن', 'g', {}, addDays(d, -90))
+  b.subscribe(s, 'g', addDays(d, -60), addDays(d, -31))
+  const old = b.all('sub')[0]
+  assert.equal(b.renewalStart(old), d)
+  assert.equal(b.renewalStart({ ...old, end: addDays(d, -3) }), addDays(d, -2))
+  assert.equal(b.renewalStart({ ...old, end: addDays(d, 3) }), addDays(d, 4))
+  b.renew(old.id, false, d)
+  assert.deepEqual([b.all('sub')[1].start, b.all('sub')[1].end], [d, addDays(d, 29)])
+})
+test('one month can be paid, discounted or billed ahead, and siblings share one receipt', () => {
+  const b = base('شهري', 30000),
+    d = b.day(),
+    month = d.slice(0, 7),
+    first = month + '-01',
+    next = addDays(first, 32).slice(0, 7),
+    a = b.student('أ', 'g', {}, first),
+    c = b.student('ب', 'g', {}, first)
+  const bill = (m) => ({ g: 'g', from: m + '-01', end: addDays(addDays(m + '-01', 32).slice(0, 8) + '01', -1) })
+  b.settle([{ s: a, value: 0, bill: bill(month) }], { g: 'g', month })
+  assert.equal(b.all('receipt').length, 0)
+  assert.equal(b.balance(a).debt, 30000)
+  // Paying next month in advance leaves this month open.
+  b.settle([{ s: a, value: 20000, discount: 3000, bill: bill(next) }], { g: 'g', month: next })
+  assert.deepEqual(
+    b.owed(a).map((x) => [x.month, x.left]),
+    [
+      [month, 30000],
+      [next, 7000],
+    ],
+  )
+  // Older records that name a month without naming the fee are matched to that month too.
+  const row = { t: 'entry', id: 'old', s: a, g: 'g', paid: 7000, cash: 7000, billMonth: next, label: 'سداد' }
+  b.commit('finance', [row], 'old payment')
+  assert.deepEqual(
+    b.owed(a).map((x) => [x.month, x.left]),
+    [[month, 30000]],
+  )
+  const parts = [
+    { s: a, value: 30000 },
+    { s: c, value: 10000 },
+  ]
+  const id = b.settle(parts, { method: 'نقد' })
+  assert.deepEqual(
+    b.get('receipt', id).items.map((x) => [x.s, x.cash]),
+    [
+      [a, 30000],
+      [c, 10000],
+    ],
+  )
+  assert.equal(b.all('receipt').length, 2)
+  assert.deepEqual([b.balance(a).debt, b.balance(c).debt], [0, 20000])
+  assert.throws(() => b.settle([parts[0], parts[0]]))
+  assert.throws(() => b.settle([{ s: a, value: 100 }], { type: 'محفظة' }))
+})
+test('a reversed fee frees the money that paid it, and a refund opens the month again', () => {
+  const b = base('شهري', 30000),
+    d = b.day(),
+    month = d.slice(0, 7),
+    s = b.student('هـ', 'g', {}, month + '-01'),
+    end = addDays(addDays(month + '-01', 32).slice(0, 8) + '01', -1)
+  b.settle([{ s, value: 30000, bill: { g: 'g', from: month + '-01', end } }], { g: 'g', month }, 'M')
+  assert.deepEqual(b.owed(s), [])
+  const paid = b.all('entry', 's', s).find((x) => x.paid)
+  const refund = { s, g: 'g', value: 30000, type: 'رد سداد', reverse: paid.id, reason: 'خطأ' }
+  b.payment([refund], 'نقد', '', 'U', [], 'تصحيح', 'refund')
+  assert.deepEqual(
+    b.owed(s).map((x) => [x.month, x.left, !!x.unbilled]),
+    [[month, 30000, false]],
+  )
+  b.commit(
+    'finance',
+    [
+      { t: 'entry', id: 'x', s, g: 'g', fee: 4000, label: 'امتحان' },
+      { t: 'entry', id: 'y', s, g: 'g', fee: 1000, label: 'مذكرة' },
+    ],
+    'fees',
+  )
+  b.payment([{ s, g: 'g', value: 4000, appliedTo: 'x' }], 'نقد')
+  b.commit('finance', [{ t: 'entry', id: 'z', s, g: 'g', fee: -4000, reverse: 'x', label: 'عكس' }], 'undo')
+  assert.deepEqual(
+    b.owed(s).map((x) => [x.charge === 'y' ? 'y' : x.month, x.left]),
+    [
+      [month, 26000],
+      ['y', 1000],
+    ],
+  )
+  assert.equal(b.owed(s).reduce((n, x) => n + x.left, 0), b.balance(s).debt)
+})
+test('a renewal can take the new price of the group without touching the old one', () => {
+  const b = base(),
+    d = b.day(),
+    s = b.student('ي', 'g', {}, addDays(d, -40))
+  b.subscribe(s, 'g', addDays(d, -30), addDays(d, -1))
+  const old = b.all('sub')[0],
+    group = { ...b.get('group', 'g'), price: 40000, count: 10 }
+  b.commit('owner', [group], 'new price')
+  b.renew(old.id, false, '', group)
+  const next = b.all('sub')[1]
+  assert.deepEqual([next.start, next.plan.price, next.share, b.remaining(next)], [d, 40000, 40000, 10])
+  assert.deepEqual([b.get('sub', old.id).plan.price, b.balance(s).debt], [35000, 75000])
+  assert.throws(() => b.renew(next.id, false, '', { ...group, plan: 'شهري' }))
+})
