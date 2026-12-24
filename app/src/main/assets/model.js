@@ -287,7 +287,7 @@ export class Book {
           if (lesson.cancel || !active(next, lesson.date)) continue
           check(
             !future.some((x) => overlaps(x, lesson)),
-            'تعارض الطالب مع حصة في ' + lesson.date + ' • ' + lesson.time,
+            'الطالب عنده حصة تانية في نفس الوقت • ' + lesson.date + ' ' + lesson.time,
           )
         }
       }
@@ -584,12 +584,13 @@ export class Book {
       let gap = delta >= 0 ? delta - x.duration : -delta - y.duration
       let travel = x.branch !== y.branch ? Math.max(x.travel || 0, y.travel || 0) : 0
       if (gap >= travel) continue
+      const other = '«' + (this.get('group', y.g)?.name || '') + '» ' + y.date + ' ' + y.time
       check(
         !(gap < 0 && x.branch === y.branch && x.room && x.room === y.room),
-        'تعارض القاعة • ' + y.date + ' ' + y.time,
+        'القاعة محجوزة لمجموعة ' + other,
       )
-      check(x.teacher !== y.teacher && x.g !== y.g, 'تعارض المدرس أو الانتقال • ' + y.date + ' ' + y.time)
-      check(!this.members(y.g, y.date).some((m) => members.has(m.s)), 'تعارض طالب • ' + y.date)
+      check(x.teacher !== y.teacher && x.g !== y.g, 'الميعاد متعارض مع حصة ' + other)
+      check(!this.members(y.g, y.date).some((m) => members.has(m.s)), 'فيه طالب مشترك مع حصة ' + other)
     }
     return x
   }

@@ -331,6 +331,13 @@ section .tile:last-child {
   padding: 8px 0;
   color: var(--ink);
 }
+.search input:focus {
+  outline: 0;
+}
+.search:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 1px var(--green);
+}
 label.field {
   display: block;
   font-size: 0.91rem;
@@ -382,6 +389,30 @@ dialog {
 }
 dialog::backdrop {
   background: #001d256e;
+}
+/* The save button of a long form stays within reach. */
+dialog form > .primary.full {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  box-shadow: 0 8px 0 12px var(--card);
+}
+dialog {
+  scroll-padding: 70px 0 84px;
+}
+.gradeRows label.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.gradeRows label.field input {
+  width: 84px;
+  margin: 0;
+  flex-shrink: 0;
+  text-align: center;
 }
 dialog .bar {
   position: sticky;
@@ -439,9 +470,10 @@ table {
 }
 th,
 td {
-  text-align: right;
+  text-align: start;
   padding: 8px;
   border-bottom: 1px solid var(--line);
+  overflow-wrap: break-word;
 }
 th {
   color: var(--green);
@@ -727,6 +759,9 @@ button svg {
 .groupcard .tile {
   padding: 4px 0;
   margin: 0;
+}
+.bill .bar {
+  margin: 0 0 4px;
 }
 .bill h3 {
   flex: 1;
@@ -1039,6 +1074,12 @@ header strong {
   margin: auto;
   display: block;
   max-width: 95%;
+}
+/* Arrows point along the reading direction. */
+html[lang='en'] .lucide-chevron-left,
+html[lang='en'] .lucide-chevron-right,
+html[lang='en'] .lucide-arrow-right {
+  transform: scaleX(-1);
 }
 html[lang='en'] nav button {
   font-size: 0.76rem;
