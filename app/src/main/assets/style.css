@@ -1396,6 +1396,7 @@ html[lang='en'] .states button {
 @media screen {
   header .daftarino.wordmark {
     width: 120px;
+    margin: 0;
   }
   header .row .icon {
     width: 48px;
@@ -1933,7 +1934,9 @@ main .owed {
   header strong {
     display: -webkit-box;
     overflow: hidden;
-    line-height: 1.5;
+    /* Lower than this cuts the dots under a final «ي». */
+    line-height: 1.7;
+    padding-inline: 2px;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
   }
