@@ -768,6 +768,29 @@ const monthName = (m) =>
     year: m.slice(0, 4) === day().slice(0, 4) ? undefined : 'numeric',
     timeZone: 'UTC',
   }).format(new Date(m + '-15T12:00:00Z'))
+// The ledger keeps «اشتراك شهر 12/2026»; people read the name of the month.
+const itemName = (x, en = english()) =>
+  (x.detail || x.label || '').replace(
+    /^اشتراك شهر (\d{1,2})\/(\d{4})$/,
+    (_, m, y) =>
+      'اشتراك ' +
+      new Intl.DateTimeFormat(en ? 'en-GB' : 'ar-EG-u-nu-latn', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(y + '-' + m.padStart(2, '0') + '-15T12:00:00Z')),
+  )
+const owes = (n) => (n < 0 ? 'له ' + fmt(-n) : fmt(n))
+// An instant as «24/12/2026 • 5:06 م» in the ledger's time zone.
+const momentLabel = (at) => {
+  const date = new Date(at),
+    timeZone = cfg().tz
+  return (
+    longDate(new Intl.DateTimeFormat('sv-SE', { timeZone }).format(date)) +
+    ' • ' +
+    hourLabel(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' }).format(date))
+  )
+}
 const shiftMonth = (m, n) => {
   const index = +m.slice(0, 4) * 12 + +m.slice(5, 7) - 1 + n
   return String(Math.floor(index / 12)).padStart(4, '0') + '-' + String((index % 12) + 1).padStart(2, '0')
@@ -2065,7 +2088,7 @@ function dashboard() {
     e(tr('أهلًا، ', 'Welcome, ') + (owner() ? cfg().name : b.user.name)) +
     '</h2><small>' +
     e(
-      new Intl.DateTimeFormat(english() ? 'en-GB' : 'ar-EG', {
+      new Intl.DateTimeFormat(english() ? 'en-GB' : 'ar-EG-u-nu-latn', {
         timeZone: cfg().tz,
         weekday: 'long',
         day: 'numeric',
@@ -2463,7 +2486,7 @@ function studentList() {
           can('export') && ['download', 'تصدير', () => exportStudents(b.search($('#q').value, people))],
         ])
       : '') +
-      head('الطلاب • ' + people.length, btn('تصفية الطلاب', filterStudents, 'users', 'link')) +
+      head('الطلاب • ' + people.length, self() ? '' : btn('تصفية الطلاب', filterStudents, 'users', 'link')) +
       (scoped
         ? '<div class="undoBar"><span>' +
           e(label) +
@@ -3434,7 +3457,7 @@ function summary(l, a) {
     marks = all('quick', 'g', l.g).filter((x) => x.l === l.id && quickValue(x))
   const time = (v) =>
     v
-      ? new Date(v).toLocaleTimeString(english() ? 'en-GB' : 'ar-EG', {
+      ? new Date(v).toLocaleTimeString(english() ? 'en-GB' : 'ar-EG-u-nu-latn', {
           timeZone: l.tz,
           hour: '2-digit',
           minute: '2-digit',
@@ -3650,7 +3673,7 @@ function payment(id, g, l, stay = false) {
         check(!v.split && clears, 'حدّد طالبًا واحدًا واختر سداد أو محفظة')
         const charges = b.openCharges(v.s)
         check(charges.length, 'لا توجد رسوم مفتوحة على الطالب')
-        return form(
+        form(
           'توزيع الدفعة على البنود',
           charges.map((r, i) => [
             'c' + i,
@@ -3672,8 +3695,10 @@ function payment(id, g, l, stay = false) {
             preview(result)
           },
           'مراجعة',
-          hint('ثمن المذكرة بيتسدد كامل. لو سبت الاختيار للتطبيق بيسدد الأقدم الأول.'),
+          hint('ثمن المذكرة بيتسدد كامل. لو سبت الاختيار للتطبيق بيسدد الأقدم الأول.') + partsLeft,
         )
+        countParts(v.value)
+        return false
       }
       if (v.type === 'رد سداد') {
         const choices = personal('entry', v.s).filter((x) => b.refundable(x) > 0 && can('refund', x.g))
@@ -3705,27 +3730,32 @@ function payment(id, g, l, stay = false) {
         check(v.type === 'سداد', 'التوزيع للسداد فقط')
         const first = get('student', v.s),
           family = [first, ...siblingsOf(first)],
-          list = family.length > 1 ? family : [first, ...ss.filter((x) => x.id !== first.id)],
-          exact =
-            sum(
-              family.map((x) => ({ n: owedTotal(x.id) })),
-              'n',
-            ) === v.value
-        return form(
+          list = family.length > 1 ? family : [first, ...ss.filter((x) => x.id !== first.id)]
+        // Brothers and sisters start with what each one owes; any extra is left for the teacher.
+        let rest = family.length > 1 ? v.value : 0
+        const start = list.map((s) => {
+          const part = Math.min(rest, owedTotal(s.id))
+          rest -= part
+          return part ? tidy(part) : ''
+        })
+        form(
           'توزيع ' + fmt(v.value),
           list.map((s, i) => [
             's' + i,
             s.name + ' • ' + s.code + (owedTotal(s.id) ? ' • عليه ' + fmt(owedTotal(s.id)) : ''),
             'cash',
-            exact && owedTotal(s.id) ? tidy(owedTotal(s.id)) : '',
+            start[i],
           ]),
           (values) => {
             const parts = list.map((s, i) => ({ s: s.id, value: values['s' + i] })).filter((r) => r.value)
             check(sum(parts, 'value') === v.value, 'التوزيع لا يساوي الدفعة')
             settle(parts)
           },
-          'معاينة',
+          'مراجعة',
+          partsLeft,
         )
+        countParts(v.value)
+        return false
       }
       return clears ? settle([{ s: v.s, value: v.value }]) : preview([item])
     },
@@ -3742,6 +3772,30 @@ function payment(id, g, l, stay = false) {
     if (value.value === filled) value.value = filled = total && !hide ? tidy(total) : ''
   }
   fieldOf('s').onchange = show
+  show()
+}
+// How much of a payment still has no owner while its parts are typed.
+const partsLeft = '<p id="partsLeft" class="owed" aria-live="polite"></p>'
+function countParts(total) {
+  const form = dlg.querySelector('form'),
+    show = () => {
+      let used = 0
+      for (const input of form.querySelectorAll('input[inputmode=decimal]')) {
+        // An unfinished number is explained when the form is sent.
+        try {
+          used += moneyIn(input.value)
+        } catch {
+          continue
+        }
+      }
+      $('#partsLeft').textContent =
+        used === total
+          ? 'الدفعة متوزعة كلها'
+          : used < total
+            ? 'لسه ' + fmt(total - used) + ' من غير توزيع'
+            : 'التوزيع زيادة ' + fmt(used - total)
+    }
+  form.addEventListener('input', show)
   show()
 }
 // What the family owes, in words, above the amount.
@@ -3811,7 +3865,7 @@ function planTable(plan, parts) {
     (many ? '' : '<h3>' + e(sname(parts[0].s)) + '</h3>') +
     table(
       [...(many ? ['الطالب'] : []), 'البند', 'المبلغ'],
-      plan.items.map((x) => [...(many ? [sname(x.s)] : []), x.detail || 'رصيد زيادة للطالب', fmt(x.paid)]),
+      plan.items.map((x) => [...(many ? [sname(x.s)] : []), itemName(x), fmt(x.paid)]),
     ) +
     '<div class="owed"><div class="row"><span class="grow">الإجمالي</span><b>' +
     e(fmt(paid)) +
@@ -3819,7 +3873,11 @@ function planTable(plan, parts) {
     e(fmt(left)) +
     '</b></div></div>' +
     (plan.months.length
-      ? hint('هيتسجل عليه: ' + plan.months.map((x) => 'اشتراك ' + monthName(x.month)).join('، ') + '.')
+      ? hint(
+          (many ? 'هيتسجل عليهم: ' : 'هيتسجل عليه: ') +
+            [...new Set(plan.months.map((x) => 'اشتراك ' + monthName(x.month)))].join('، ') +
+            '.',
+        )
       : '') +
     hint('التسجيل يدوي، تأكد إن الفلوس وصلت.')
   )
@@ -4052,9 +4110,7 @@ function sendReceipt(r, people) {
       student,
       [
         'إيصال رقم ' + r.number + ' • ' + shortDate(r.date || r.at.slice(0, 10)),
-        ...rows.map(
-          (x) => sname(x.s) + ' • ' + (x.detail || x.label) + ' • ' + fmt(x.cash || x.paid || x.fee),
-        ),
+        ...rows.map((x) => sname(x.s) + ' • ' + itemName(x, false) + ' • ' + fmt(x.cash || x.paid || x.fee)),
         'المدفوع: ' + fmt(sum(rows, 'cash')) + ' (' + r.method + ')',
         left ? 'المتبقي: ' + fmt(left) : 'مفيش أي مبالغ متبقية',
         cfg().name,
@@ -4223,18 +4279,14 @@ function receipt(id) {
     'إيصال رقم ' + r.number,
     '<p>' +
       e(
-        (r.date && r.date !== r.at.slice(0, 10)
-          ? longDate(r.date)
-          : new Date(r.at).toLocaleString(english() ? 'en-GB' : 'ar-EG', { timeZone: cfg().tz })) +
-          ' • ' +
-          r.method +
-          ' ' +
-          r.ref,
+        [r.date && r.date !== r.at.slice(0, 10) ? longDate(r.date) : momentLabel(r.at), r.method, r.ref]
+          .filter(Boolean)
+          .join(' • '),
       ) +
       '</p>' +
       table(
         ['الطالب', 'البند', 'القيمة', 'الباقي'],
-        r.items.map((x) => [sname(x.s), x.detail || x.label, fmt(x.cash || x.paid || x.fee), fmt(x.after)]),
+        r.items.map((x) => [sname(x.s), itemName(x), fmt(x.cash || x.paid || x.fee), owes(x.after)]),
       ) +
       '<h3>صافي المقبوض • ' +
       fmt(sum(r.items, 'cash')) +
@@ -4281,13 +4333,8 @@ function entries(a, title, limit = 60) {
         .map((r) =>
           recordTile(
             r,
-            r.s && !single ? sname(r.s) : r.detail || r.label,
-            [
-              r.s && !single && (r.detail || r.label),
-              dayLabel(r.date),
-              r.method,
-              r.box !== 'الرئيسية' && r.box,
-            ]
+            r.s && !single ? sname(r.s) : itemName(r),
+            [r.s && !single && itemName(r), dayLabel(r.date), r.method, r.box !== 'الرئيسية' && r.box]
               .filter(Boolean)
               .join(' • '),
             () => (r.receipt ? go(receipt, r.receipt) : entryInfo(r)),
@@ -4320,7 +4367,7 @@ function entries(a, title, limit = 60) {
               ],
               ...a.map((r) => [
                 r.date,
-                r.detail || r.label,
+                itemName(r),
                 r.s ? sname(r.s) : '',
                 r.g ? gname(r.g) : '',
                 decimal(r.fee || 0),
@@ -4504,7 +4551,7 @@ function calendar(date = day(), mode = 'أسبوع', g = '') {
         : addDays(monthEnd(first), 1)
       : addDays(date, 7 * n)
   const label = monthly
-    ? new Intl.DateTimeFormat(english() ? 'en-GB' : 'ar-EG', {
+    ? new Intl.DateTimeFormat(english() ? 'en-GB' : 'ar-EG-u-nu-latn', {
         month: 'long',
         year: 'numeric',
         timeZone: 'UTC',
@@ -8162,11 +8209,7 @@ function audit() {
       all('log')
         .slice()
         .reverse()
-        .map((x) => [
-          x.label,
-          x.by === 'owner' ? cfg().name : get('user', x.by)?.name,
-          new Date(x.at).toLocaleString(english() ? 'en-GB' : 'ar-EG'),
-        ]),
+        .map((x) => [x.label, x.by === 'owner' ? cfg().name : get('user', x.by)?.name, momentLabel(x.at)]),
     )
   )
 }
@@ -8210,8 +8253,8 @@ function toolsPage() {
     owner() && ['rotate-ccw', 'الأرشيف والسلة', () => go(archive)],
   ])
   section('أدوات إضافية', [
-    ['search', 'اسأل دفترَك', assistant],
-    ['calculator', 'آلة حاسبة', calculator],
+    !self() && ['search', 'اسأل دفترَك', assistant],
+    !self() && ['calculator', 'آلة حاسبة', calculator],
     ['shield-check', 'سياسة الخصوصية', privacy],
     ['user-round', 'عن المطوّر', developer],
   ])
@@ -8510,13 +8553,13 @@ function thermal(r) {
         cfg().name,
         ...[cfg().specialty, cfg().center, cfg().contact, cfg().location].filter(Boolean),
         'إيصال رقم ' + r.number,
-        r.at.slice(0, 10) + ' • ' + r.method,
+        (r.date ? longDate(r.date) : momentLabel(r.at)) + ' • ' + r.method,
       ]
       for (let a of r.items) {
         b.require('pay', a.g, a.s)
         let n = sname(a.s)
         for (let i = 0; i < n.length; i += 24) lines.push(n.slice(i, i + 24))
-        lines.push((a.detail || a.label) + ' ' + fmt(a.cash || a.paid || a.fee), 'متبقي ' + fmt(a.after))
+        lines.push(itemName(a) + ' ' + fmt(a.cash || a.paid || a.fee), 'متبقي ' + owes(a.after))
       }
       lines.push('صافي المقبوض ' + fmt(sum(r.items, 'cash')))
       c.width = w

@@ -1331,6 +1331,7 @@ export class Book {
       const sub = copy.get('sub', copy.get('entry', x.appliedTo)?.sub)
       if (sub?.plan.plan === 'شهري')
         x.detail = 'اشتراك شهر ' + +sub.start.slice(5, 7) + '/' + sub.start.slice(0, 4)
+      else if (!x.appliedTo && x.label === 'سداد') x.detail = 'رصيد زيادة'
     }
     return {
       rows,

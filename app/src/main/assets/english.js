@@ -139,6 +139,9 @@ const lines = `اليوم|Today
 اسم الطالب|Student name
 هاتف ولي الأمر|Guardian phone
 هاتف الطالب|Student phone
+الدفعة متوزعة كلها|The whole payment is split
+لسه {} من غير توزيع|{} is not split yet
+التوزيع زيادة {}|The parts exceed the payment by {}
 هيتضافوا|Will be added
 مش هيتضافوا|Will not be added
 هياخد كود جديد|Will get a new code
@@ -685,9 +688,11 @@ const lines = `اليوم|Today
 في محفظته {}|{} in the wallet
 الإخوة: {}|Siblings: {}
 حصّل للإخوة مع بعض|Collect for the siblings together
-رصيد زيادة للطالب|Extra credit for the student
 الباقي بعد الدفع|Left after this payment
 هيتسجل عليه: {}|Will be added: {}
+هيتسجل عليهم: {}|Will be added: {}
+رصيد زيادة|Extra credit
+له {}|Credit {}
 التسجيل يدوي، تأكد إن الفلوس وصلت.|This is a manual record. Make sure the money arrived.
 عدد الطلاب|Students
 اتفتحت الرسالة|Message opened
