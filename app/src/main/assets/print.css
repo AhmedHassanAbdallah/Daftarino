@@ -656,16 +656,16 @@
 }
 .exam.d-cover .ghost {
   position: absolute;
-  top: -28mm;
-  width: 96mm;
-  height: 96mm;
+  top: 0;
+  width: 88mm;
+  height: 100%;
   opacity: 0.09;
 }
 .exam.d-cover[dir='rtl'] .ghost {
-  left: -8mm;
+  left: 0;
 }
 .exam.d-cover[dir='ltr'] .ghost {
-  right: -8mm;
+  right: 0;
 }
 .exam.d-cover .ghost path {
   fill: white;
@@ -1260,19 +1260,19 @@ html[dir='ltr'] .sheet .face b {
 }
 .card .ghost {
   position: absolute;
-  top: -9mm;
-  width: 50mm;
-  height: 50mm;
+  top: 0;
+  width: 41mm;
+  height: 41mm;
   opacity: 0.1;
 }
 .card .ghost .rings {
   display: none;
 }
 .cards[dir='rtl'] .ghost {
-  left: -9mm;
+  left: 0;
 }
 .cards[dir='ltr'] .ghost {
-  right: -9mm;
+  right: 0;
 }
 .cardTop {
   flex: none;

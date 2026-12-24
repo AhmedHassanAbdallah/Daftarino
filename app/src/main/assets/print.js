@@ -49,8 +49,16 @@ export function inks(color) {
 }
 // A saved choice that this version does not know falls back to the first design.
 const known = (designs, design) => (designs.some((d) => d[0] === design) ? design : designs[0][0])
-const symbol = (css = '') =>
-  `<svg class="seal ${css}" viewBox="0 0 1024 1024" aria-hidden="true"><path class="body" d="${brand.symbol}"/><path class="rings" d="${brand.rings}"/><path class="vee" fill="none" stroke-width="${brand.stroke}" stroke-linecap="round" stroke-linejoin="round" d="${brand.mark}"/></svg>`
+const symbol = (css = '', view = 'viewBox="0 0 1024 1024"') =>
+  `<svg class="seal ${css}" ${view} aria-hidden="true"><path class="body" d="${brand.symbol}"/><path class="rings" d="${brand.rings}"/><path class="vee" fill="none" stroke-width="${brand.stroke}" stroke-linecap="round" stroke-linejoin="round" d="${brand.mark}"/></svg>`
+
+// The large pale symbol in an upper corner, without the strips that would stand past the top and the side. The drawing
+// is cut in itself: a browser that finds anything past the edge of the paper prints the whole page smaller.
+const corner = (dir, side, top) =>
+  symbol(
+    'ghost',
+    `viewBox="${dir === 'rtl' ? side : 0} ${top} ${1024 - side} ${1024 - top}" preserveAspectRatio="xMidYMin slice"`,
+  )
 
 // --- Exam papers ---
 export const examDesigns = [
@@ -303,6 +311,7 @@ export function examPaper(x, code, key, info, look = {}) {
   const questions = x.models[code],
     lang = look.lang || paperLanguage(questions),
     t = texts[lang],
+    side = lang === 'en' ? 'ltr' : 'rtl',
     asked = questions.map((q) => q.name + q.options.join('')).join(''),
     // Numbers are printed in the digits that the questions are typed in.
     east = lang === 'ar' && (asked.match(/[٠-٩]/g) || []).length > (asked.match(/[0-9]/g) || []).length,
@@ -358,7 +367,7 @@ export function examPaper(x, code, key, info, look = {}) {
       '" translate="no" lang="' +
       lang +
       '" dir="' +
-      (lang === 'en' ? 'ltr' : 'rtl') +
+      side +
       '" style="' +
       (design === 'plain' ? '' : inks(info.color)) +
       '">',
@@ -393,7 +402,7 @@ export function examPaper(x, code, key, info, look = {}) {
       '</div>',
     cover:
       '<div class="plate">' +
-      symbol('ghost') +
+      corner(side, 85, 299) +
       logo +
       '<div class="grow"><div class="over">' +
       e(says.place) +
@@ -582,7 +591,7 @@ const face = (s) =>
   '</div>'
 const card = (s, info) =>
   '<div class="card">' +
-  symbol('ghost') +
+  corner(info.dir, 184, 184) +
   '<div class="cardTop">' +
   (info.logo ? '<img src="' + e(info.logo) + '" alt="">' : symbol()) +
   '<div class="grow"><b class="fit">' +

@@ -31,6 +31,8 @@ FAULTS="""function faults(){
  const bad=[],holds=(box,n)=>{const a=n.getBoundingClientRect(),b=box.getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1}
  for(const leaf of document.querySelectorAll('.leaf')){
   if(leaf.offsetHeight>(leaf.matches('.wide')?791:1120)) bad.push('a page that older phones print with a blank one after it')
+  // A browser that finds anything past the edge of the paper, even if it is cut there, prints the whole page smaller.
+  for(const n of leaf.querySelectorAll('*')) if((n.matches('svg')||!n.closest('svg'))&&n.getClientRects().length&&!holds(leaf,n)) bad.push((n.getAttribute('class')||n.tagName)+' stands past the edge of the paper')
   for(const n of leaf.querySelectorAll('.item,.head,.end,.who,.foot,.note,.title,.cardMain,.cardEnd,.winner,.reason,.signs,.from,.answers img')) if(!holds(leaf,n)) bad.push(n.className+' leaves the page')
   for(const box of leaf.querySelectorAll('.foot,.top,.rule,.grid3,.grid3>div,.plate,.who,.score,.cardTop,.cardMain,.cardEnd,.frame')) for(const n of box.children) if(!n.matches('.ghost')&&!holds(box,n)) bad.push((n.innerText||n.outerHTML).slice(0,60)+' leaves '+box.className)
   for(const n of leaf.querySelectorAll('.fill,.fit,.folio,.badge')) if(n.scrollHeight>n.clientHeight+2||n.scrollWidth>n.clientWidth+2) bad.push(n.className+' is cut: '+n.innerText)
