@@ -506,10 +506,10 @@ test('phone numbers become dialable international numbers', () => {
   const numbers = {
     '01001234567': '201001234567',
     '٠١٠٠١٢٣٤٥٦٧': '201001234567',
-    '1001234567': '201001234567',
+    1001234567: '201001234567',
     '+20 100 123 4567': '201001234567',
     '00201001234567': '201001234567',
-    '201001234567': '201001234567',
+    201001234567: '201001234567',
     '': '',
     12345: '',
   }
@@ -706,7 +706,11 @@ test('dues ignore months without lessons, paused members, full grants and cancel
     b.owed(s).map((x) => x.month),
     [before],
   )
-  b.commit('finance', [{ t: 'entry', id: 'f', s, g: 'g', fee: 5000, billMonth: before, label: 'رسوم' }], 'fee')
+  b.commit(
+    'finance',
+    [{ t: 'entry', id: 'f', s, g: 'g', fee: 5000, billMonth: before, label: 'رسوم' }],
+    'fee',
+  )
   assert.deepEqual(
     b.owed(s).map((x) => [x.charge, x.left]),
     [['f', 5000]],
@@ -758,7 +762,11 @@ test('one month can be paid, discounted or billed ahead, and siblings share one 
     next = addDays(first, 32).slice(0, 7),
     a = b.student('أ', 'g', {}, first),
     c = b.student('ب', 'g', {}, first)
-  const bill = (m) => ({ g: 'g', from: m + '-01', end: addDays(addDays(m + '-01', 32).slice(0, 8) + '01', -1) })
+  const bill = (m) => ({
+    g: 'g',
+    from: m + '-01',
+    end: addDays(addDays(m + '-01', 32).slice(0, 8) + '01', -1),
+  })
   b.settle([{ s: a, value: 0, bill: bill(month) }], { g: 'g', month })
   assert.equal(b.all('receipt').length, 0)
   assert.equal(b.balance(a).debt, 30000)
@@ -827,7 +835,10 @@ test('a reversed fee frees the money that paid it, and a refund opens the month 
       ['y', 1000],
     ],
   )
-  assert.equal(b.owed(s).reduce((n, x) => n + x.left, 0), b.balance(s).debt)
+  assert.equal(
+    b.owed(s).reduce((n, x) => n + x.left, 0),
+    b.balance(s).debt,
+  )
 })
 test('a renewal can take the new price of the group without touching the old one', () => {
   const b = base(),

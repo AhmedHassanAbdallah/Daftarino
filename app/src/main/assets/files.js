@@ -193,12 +193,7 @@ export function xlsx(rows) {
               row
                 .map(
                   (x, j) =>
-                    '<c r="' +
-                    column(j) +
-                    (i + 1) +
-                    '" t="inlineStr"><is><t>' +
-                    escape(x) +
-                    '</t></is></c>',
+                    '<c r="' + column(j) + (i + 1) + '" t="inlineStr"><is><t>' + escape(x) + '</t></is></c>',
                 )
                 .join('') +
               '</row>',

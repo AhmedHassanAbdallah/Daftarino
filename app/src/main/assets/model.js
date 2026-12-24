@@ -970,10 +970,7 @@ export class Book {
       subs.find((x) => x.start <= date && x.end >= date) ||
       subs.find(
         (x) =>
-          x.end < date &&
-          x.grace &&
-          addDays(x.end, x.grace) >= date &&
-          !this.get('log', 'renew-' + x.id),
+          x.end < date && x.grace && addDays(x.end, x.grace) >= date && !this.get('log', 'renew-' + x.id),
       )
     )
   }
@@ -1047,10 +1044,7 @@ export class Book {
             units = -1
           }
         } else {
-          check(
-            !plans.slice(2, 7).concat(['كورس مكثف', 'عائلي']).includes(policy.plan),
-            stops.none,
-          )
+          check(!plans.slice(2, 7).concat(['كورس مكثف', 'عائلي']).includes(policy.plan), stops.none)
           fee = rate
         }
       }
@@ -1292,7 +1286,16 @@ export class Book {
       const cuts = []
       let left = discount
       const cut = (part, x) => {
-        cuts.push({ t: 'entry', id: uid(), s, g: x?.g || g, fee: -part, appliedTo: x?.id, label: 'خصم', ...tag })
+        cuts.push({
+          t: 'entry',
+          id: uid(),
+          s,
+          g: x?.g || g,
+          fee: -part,
+          appliedTo: x?.id,
+          label: 'خصم',
+          ...tag,
+        })
         left -= part
       }
       for (const x of open()) if (left > 0 && !x.item) cut(Math.min(left, x.left), x)

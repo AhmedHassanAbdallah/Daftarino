@@ -33,6 +33,8 @@ import {
   shuffle,
   rights,
   mins,
+  dialNumber,
+  stops,
 } from './model.js'
 const $ = (s) => document.querySelector(s),
   app = $('#app'),
@@ -59,7 +61,6 @@ let b,
   space = 'main',
   stack = [],
   hide = false,
-  dark = matchMedia('(prefers-color-scheme:dark)').matches,
   locked = false,
   actions = new Map(),
   counter = 0,
@@ -93,10 +94,14 @@ const members = (g, d = day()) =>
     .members(g, d)
     .map((m) => get('student', m.s))
     .filter((s) => s && !s.trash && can('read', g, s.id))
+    .sort(byName)
 const students = () => {
   let ids = new Set(groups().flatMap((x) => all('member', 'g', x.id).map((m) => m.s)))
-  return all('student').filter((s) => !s.trash && can('read', null, s.id) && (owner() || ids.has(s.id)))
+  return all('student')
+    .filter((s) => !s.trash && can('read', null, s.id) && (owner() || ids.has(s.id)))
+    .sort(byName)
 }
+// `name` is an icon name, or ready HTML such as the time of a lesson.
 const personal = (t, s) => {
   b.require('read', null, s)
   check(owner() || all('member', 's', s).some((m) => can('read', m.g, s)), 'خارج نطاق الحساب')
@@ -104,6 +109,30 @@ const personal = (t, s) => {
 }
 const gname = (id) => (get('group', id) ? groupLabel(get('group', id)) : 'عام'),
   sname = (id) => get('student', id)?.name || 'عام'
+// Summaries are recomputed only after the ledger, the day, the account or the privacy switch changes.
+let revision = 0
+const remembered = new Map()
+function remember(key, compute) {
+  const stamp = [space, revision, day(), b.user.id, hide].join('|'),
+    held = remembered.get(key)
+  if (held?.stamp === stamp) return held.value
+  const value = compute()
+  remembered.set(key, { stamp, value })
+  return value
+}
+const collator = new Intl.Collator('ar', { numeric: true, sensitivity: 'base' })
+const byName = (x, y) => collator.compare(x.name, y.name) || collator.compare(x.code || '', y.code || '')
+const shortDate = (d) => +d.slice(8, 10) + '/' + +d.slice(5, 7)
+function dayLabel(d) {
+  if (!d) return ''
+  const gap = Math.round((Date.parse(d) - Date.parse(day())) / 86400000),
+    near = english() ? ['Yesterday', 'Today', 'Tomorrow'] : ['امبارح', 'اليوم', 'بكرة']
+  if (Math.abs(gap) < 2) return near[gap + 1]
+  const name = weekNames()[weekday(d)]
+  return gap > 0 && gap < 7
+    ? name
+    : name + ' ' + shortDate(d) + (d.slice(0, 4) === day().slice(0, 4) ? '' : '/' + d.slice(0, 4))
+}
 const moneyIn = (v) => money(v, cfg().currency),
   decimal = (n) => (n / 10 ** places(cfg().currency)).toFixed(places(cfg().currency)),
   fmt = (n) =>
@@ -131,11 +160,9 @@ const icon = (n, title, f) =>
 const tile = (title, sub, f, name = 'book-open', end = '', css = '') =>
   '<button type="button" class="tile" data-a="' +
   action(f) +
-  '"><span class="ic ' +
-  css +
   '">' +
-  ic(name) +
-  '</span><span class="grow"><strong>' +
+  (name[0] === '<' ? name : '<span class="ic ' + css + '">' + ic(name) + '</span>') +
+  '<span class="grow"><strong>' +
   e(title) +
   '</strong><small>' +
   e(sub) +
@@ -518,6 +545,14 @@ function archivedItems() {
 const head = (title, left = '') => '<div class="bar"><h3>' + e(title) + '</h3>' + left + '</div>'
 const grid = (...items) => '<div class="grid">' + items.join('') + '</div>'
 const wrap = (...items) => '<div class="wrap">' + items.join('') + '</div>'
+// A compact grid of named tools: [icon, label, action].
+const tools = (items) =>
+  '<div class="tools">' +
+  items
+    .filter(Boolean)
+    .map(([name, label, fn]) => btn(label, fn, name, 'tool'))
+    .join('') +
+  '</div>'
 const stat = (title, v, f) =>
   '<button data-a="' + action(f) + '"><small>' + e(title) + '</small><b>' + e(v) + '</b></button>'
 const table = (headers, rows) =>
@@ -530,6 +565,20 @@ const tabs = (list, selected, f) =>
   '<div class="tabs">' +
   list.map((x, i) => btn(x, () => f(i), '', i === selected ? 'active' : '')).join('') +
   '</div>'
+// Rows that belong together share one card.
+const box = (...rows) => {
+  const html = rows.flat().filter(Boolean).join('')
+  return html ? '<div class="menuList">' + html + '</div>' : ''
+}
+const count = (n) => '<span class="count">' + e(n) + '</span>'
+const hint = (text) => (text ? '<p class="hint">' + e(text) + '</p>' : '')
+// Large, labelled shortcuts: [icon, label, action].
+const quick = (items) => {
+  const rows = items.filter(Boolean)
+  return rows.length
+    ? '<div class="quick">' + rows.map(([name, label, fn]) => btn(label, fn, name, '')).join('') + '</div>'
+    : ''
+}
 const go = (page, ...args) => {
   stack.push({ page, args, y: scrollY, query: $('#q')?.value, limit: searchData?.limit })
   render()
@@ -600,6 +649,90 @@ const opt = (items, value) =>
     .join('')
 const options = (a) =>
   a.map((r) => [r.id, (r.t === 'group' ? groupLabel(r) : r.name) + (r.code ? ' • ' + r.code : '')])
+// A record for the wrong student is worse than one more tap, so nobody is preselected.
+const studentField = (value, list = students(), label = 'الطالب') => [
+  's',
+  label,
+  value || list.length === 1 ? options(list) : [['', 'اختر الطالب'], ...options(list)],
+  value,
+  true,
+]
+const fieldOf = (name) => dlg.querySelector('[name=' + name + ']')
+// Typing part of a name is faster than scrolling a long list.
+function pickSearch(select) {
+  if (select.options.length < 13 || (select.name === 's' && select.value)) return
+  const input = document.createElement('input'),
+    list = document.createElement('div')
+  input.type = 'search'
+  input.className = 'pickSearch'
+  input.placeholder = tr('اكتب جزء من الاسم أو الكود', 'Type part of the name or code')
+  input.setAttribute('aria-label', input.placeholder)
+  list.className = 'pickList'
+  select.before(input, list)
+  input.oninput = () => {
+    const words = norm(input.value).split(' ').filter(Boolean)
+    list.innerHTML = !words.length
+      ? ''
+      : [...select.options]
+          .filter((x) => x.value && words.every((w) => norm(x.text).includes(w)))
+          .slice(0, 6)
+          .map((x) => '<button type="button" data-pick="' + e(x.value) + '">' + e(x.text) + '</button>')
+          .join('') || '<small>لا توجد نتائج</small>'
+  }
+  input.onkeydown = (ev) => {
+    if (ev.key !== 'Enter') return
+    ev.preventDefault()
+    const found = list.querySelectorAll('[data-pick]')
+    if (found.length === 1) found[0].click()
+  }
+  list.onclick = (ev) => {
+    const button = ev.target.closest('[data-pick]')
+    if (!button) return
+    select.value = button.dataset.pick
+    input.value = list.textContent = ''
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+}
+// A list on the page itself that acts as soon as it changes.
+const chooser = (label, items, value, fn) =>
+  '<select class="chooser" aria-label="' +
+  e(label) +
+  '" data-change="' +
+  action(fn) +
+  '">' +
+  opt(items, value) +
+  '</select>'
+document.addEventListener('change', (ev) => {
+  const id = ev.target.dataset?.change
+  if (!id) return
+  try {
+    actions.get(+id)?.(ev.target.value)
+  } catch (err) {
+    fail(err)
+  }
+})
+const tidy = (n) => decimal(n).replace(/\.0+$/, '')
+const monthName = (m) =>
+  new Intl.DateTimeFormat(english() ? 'en-GB' : 'ar-EG-u-nu-latn', {
+    month: 'long',
+    year: m.slice(0, 4) === day().slice(0, 4) ? undefined : 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(m + '-15T12:00:00Z'))
+const shiftMonth = (m, n) => {
+  const index = +m.slice(0, 4) * 12 + +m.slice(5, 7) - 1 + n
+  return String(Math.floor(index / 12)).padStart(4, '0') + '-' + String((index % 12) + 1).padStart(2, '0')
+}
+const monthBar = (month, fn) =>
+  '<div class="stepper">' +
+  icon('arrow-right', 'الشهر السابق', () => fn(shiftMonth(month, -1))) +
+  btn(
+    monthName(month),
+    () => form('اختيار الشهر', [['m', 'الشهر', 'month', month, true]], (v) => fn(v.m), 'عرض'),
+    'calendar-days',
+    'link',
+  ) +
+  icon('chevron-left', 'الشهر التالي', () => fn(shiftMonth(month, 1))) +
+  '</div>'
 function field([key, label, type = 'text', value = '', required = false]) {
   let attr = ' name="' + key + '" ' + (required ? 'required' : '')
   if (type === 'html') return label
@@ -634,7 +767,11 @@ function field([key, label, type = 'text', value = '', required = false]) {
   return '<label class="field">' + e(label) + input + '</label>'
 }
 function form(title, fields, submit, cta = 'حفظ', intro = '') {
-  const list = fields.filter(Boolean)
+  const list = fields.filter(Boolean),
+    // Fields after a `more` marker stay folded until they are needed.
+    cut = list.findIndex((x) => x[2] === 'more'),
+    basic = cut < 0 ? list : list.slice(0, cut),
+    extra = cut < 0 ? [] : list.slice(cut + 1)
   if (dlg.open) dlg.close()
   dlg.innerHTML =
     '<div class="bar"><h2>' +
@@ -644,7 +781,14 @@ function form(title, fields, submit, cta = 'حفظ', intro = '') {
     '</div>' +
     intro +
     '<form>' +
-    list.map(field).join('') +
+    basic.map(field).join('') +
+    (extra.length
+      ? '<details class="more"><summary>' +
+        e(list[cut][1]) +
+        '</summary>' +
+        extra.map(field).join('') +
+        '</details>'
+      : '') +
     '<p class="error" role="alert"></p><button class="primary full">' +
     e(cta) +
     '</button></form>'
@@ -668,18 +812,25 @@ function form(title, fields, submit, cta = 'حفظ', intro = '') {
       }
     }
   })
-  if (form.elements.namedItem('retainOnCancel')) {
+  const gradeInput = form.querySelector('input[name=grade]')
+  if (gradeInput) {
     const grades = document.createElement('datalist')
     grades.id = 'grades'
     grades.innerHTML = opt(gradeNames().filter((n) => n !== 'بدون صف'))
-    form.elements.namedItem('grade').setAttribute('list', 'grades')
+    gradeInput.setAttribute('list', 'grades')
     form.appendChild(grades)
-    const details = document.createElement('details')
-    details.innerHTML = '<summary>المواعيد والسعة وإعدادات الحساب</summary>'
-    let first = form.querySelector('[name=count]').closest('label')
-    first.before(details)
-    while (details.nextElementSibling?.matches('label')) details.appendChild(details.nextElementSibling)
   }
+  for (const select of form.querySelectorAll('select'))
+    if (['s', 'g', 'dest'].includes(select.name)) pickSearch(select)
+  // A required field inside a folded part must be visible before the browser can point at it.
+  form.addEventListener(
+    'invalid',
+    (ev) => {
+      const folded = ev.target.closest('details')
+      if (folded) folded.open = true
+    },
+    true,
+  )
   form.onsubmit = async (ev) => {
     ev.preventDefault()
     const button = form.querySelector('button.primary')
@@ -687,7 +838,7 @@ function form(title, fields, submit, cta = 'حفظ', intro = '') {
     try {
       let v = {}
       for (let [k, label, t] of list) {
-        if (t === 'html') continue
+        if (t === 'html' || t === 'more') continue
         let node = form.elements.namedItem(k),
           val = node.value.trim()
         if (t === 'int' && val)
@@ -720,9 +871,50 @@ function form(title, fields, submit, cta = 'حفظ', intro = '') {
   dlg.scrollTop = 0
 }
 const confirmDo = (title, info, f, text = 'تأكيد') => form(title, [], f, text, '<p>' + e(info) + '</p>')
+// A bottom sheet of plain actions: [label, action, icon, style].
+function menu(title, info, items) {
+  if (dlg.open) dlg.close()
+  dlg.innerHTML =
+    '<div class="bar"><h2>' +
+    e(title) +
+    '</h2>' +
+    icon('x', 'إغلاق', () => dlg.close()) +
+    '</div>' +
+    hint(info) +
+    '<div class="sheetActions">' +
+    items
+      .filter(Boolean)
+      .map(([label, fn, name, css]) =>
+        btn(
+          label,
+          () => {
+            dlg.close()
+            return fn()
+          },
+          name,
+          css || 'toolAction',
+        ),
+      )
+      .join('') +
+    '</div>'
+  dlg.showModal()
+  dlg.scrollTop = 0
+}
 function refresh() {
   if (dlg.open) dlg.close()
   render(scrollY, $('#q')?.value, searchData?.limit)
+}
+const systemDark = matchMedia('(prefers-color-scheme:dark)')
+let ownMode = ''
+function isDark() {
+  const mode = ownMode || cfg().mode
+  return mode === 'dark' || (mode !== 'light' && systemDark.matches)
+}
+function toggleDark() {
+  const mode = isDark() ? 'light' : 'dark'
+  if (owner()) b.commit('owner', [{ ...cfg(), mode }], 'تغيير المظهر')
+  else ownMode = mode
+  refresh()
 }
 function render(y = 0, query, limit) {
   clearPicks()
@@ -730,6 +922,7 @@ function render(y = 0, query, limit) {
   actions.clear()
   if (dlg.open) dlg.close()
   dlg.textContent = ''
+  const dark = isDark()
   document.documentElement.classList.toggle('dark', dark)
   appearance(cfg(), dark)
   if (locked) {
@@ -759,6 +952,12 @@ function render(y = 0, query, limit) {
   } catch (err) {
     content = empty(err.message)
   }
+  // The first heading of a page becomes the title of the screen.
+  let title = page ? brand.name : names[tab]
+  if (page && content.slice(0, 4) === '<h2>') {
+    title = content.slice(4, content.indexOf('</h2>'))
+    content = content.slice(content.indexOf('</h2>') + 5)
+  }
   let nav = names
     .map((n, i) =>
       i === 3 && !can('finance') && !can('pay')
@@ -768,12 +967,13 @@ function render(y = 0, query, limit) {
     .join('')
   app.innerHTML =
     '<header><div class="row">' +
-    (!page && tab === 0 && space !== 'demo'
+    (!page && tab === 0
       ? brandLogo(true)
       : (page ? icon('arrow-right', 'رجوع', back) : brandLogo()) +
-        '<strong>' +
-        e(space === 'demo' ? 'تجربة' : page ? brand.name : names[tab]) +
+        '<strong role="heading" aria-level="1">' +
+        title +
         '</strong>') +
+    (space === 'demo' ? '<span class="chip">تجربة</span>' : '') +
     '</div><div class="row">' +
     (can('pay')
       ? icon(hide ? 'eye-off' : 'eye', 'إخفاء المبالغ', () => {
@@ -781,12 +981,8 @@ function render(y = 0, query, limit) {
           refresh()
         })
       : '') +
-    (!page && tab === 0 && owner() ? icon('settings', 'الإعدادات', () => go(settingsPage)) : '') +
     icon('search', 'بحث شامل', () => go(studentList)) +
-    icon(dark ? 'sun' : 'moon', 'المظهر', () => {
-      dark = !dark
-      refresh()
-    }) +
+    (!page && tab === 0 && owner() ? icon('settings', 'الإعدادات', () => go(settingsPage)) : '') +
     '</div></header><main>' +
     content +
     '</main><nav>' +
@@ -798,21 +994,18 @@ function render(y = 0, query, limit) {
       if (yearFilter === 'none') termFilter = ''
       refresh()
     }
-  if ($('#rosterFilter'))
-    $('#rosterFilter').onchange = (ev) => replace(session, page.args[0], +ev.target.value)
   if ($('#toolSearch'))
     $('#toolSearch').oninput = (ev) => {
       const query = norm(ev.target.value.trim())
       let count = 0
       for (const group of document.querySelectorAll('.toolGroup')) {
-        const match = norm(group.querySelector('summary').textContent).includes(query)
+        const match = norm(group.querySelector('h3').textContent).includes(query)
         let any = false
         for (const item of group.querySelectorAll('button')) {
           item.hidden = !match && !norm(item.textContent).includes(query)
           if (!item.hidden) any = true
         }
         group.hidden = !any
-        group.open = !!query && any
         if (any) count++
       }
       $('#quickSettings').hidden = !query
@@ -847,6 +1040,7 @@ function boot(mode = 'main') {
   searchData = null
   lastTouch = Date.now()
   space = mode
+  revision++
   let data = read(mode)
   if (!data) {
     app.textContent = 'تعذر فتح البيانات المشفرة. لم يتم استبدالها.'
@@ -854,6 +1048,7 @@ function boot(mode = 'main') {
   }
   b = new Book(data, (rows) => {
     write(mode, rows)
+    revision++
     if (rows.some((r) => ['lesson', 'exam', 'group'].includes(r.t))) queueMicrotask(() => updateVisits())
   })
   updateVisits()
@@ -952,32 +1147,44 @@ function hourLabel(t) {
   const h = +t.slice(0, 2)
   return (h % 12 || 12) + t.slice(2) + ' ' + (english() ? (h < 12 ? 'AM' : 'PM') : h < 12 ? 'ص' : 'م')
 }
-function weeklyPicker(old) {
+function weeklyPicker(old, preset = [], first = day()) {
   const order = [6, 0, 1, 2, 3, 4, 5],
     names = weekNames(),
-    chosen = new Map()
+    chosen = new Map(preset.map((x) => [x.i, x.time]))
   const fields = [
     [
       'weekly',
-      '<div class="weekly"><strong>المواعيد الأسبوعية</strong><small>اختار أيام الحصص وحدد ساعة لكل يوم. تقدر تكتب الوقت بالدقيقة.</small><div class="days">' +
+      '<div class="weekly"><strong>المواعيد الأسبوعية</strong><small>اختار أيام الحصة وبعدها الساعة.</small><div class="days">' +
         order
           .map(
             (i) =>
-              '<button type="button" aria-pressed="false" data-weekday="' + i + '">' + names[i] + '</button>',
+              '<button type="button" aria-pressed="' +
+              chosen.has(i) +
+              '" data-weekday="' +
+              i +
+              '">' +
+              names[i] +
+              '</button>',
           )
           .join('') +
-        '</div><div class="weekConfig" hidden>' +
-        field(['first', 'بداية الجدول', 'date', day()]) +
+        '</div><div class="weekConfig" hidden><div class="weekRows"></div>' +
+        field(['repeat', 'كمّل نفس المواعيد كل أسبوع تلقائيًا', 'check', true]) +
+        '<div class="twin">' +
+        field(['first', 'بداية الجدول', 'date', first]) +
+        '<div data-weeks hidden>' +
         field(['weeks', 'عدد الأسابيع', 'int', 4]) +
-        '<small>الوقت المشطوب محجوز في أسبوع واحد على الأقل.</small><div class="weekRows"></div><strong class="weekTotal" aria-live="polite"></strong></div></div>',
+        '</div></div><strong class="weekTotal" aria-live="polite"></strong></div></div>',
       'html',
     ],
   ]
-  let panel, formEl
-  const val = (k) => formEl.elements.namedItem(k)?.value.trim()
+  let panel,
+    formEl,
+    openRow = null
+  const val = (k) => formEl.elements.namedItem(k)?.value.trim(),
+    repeats = () => formEl.elements.namedItem('repeat').checked
   function calculate() {
     const first = val('first'),
-      weeks = +digits(val('weeks'))
+      weeks = repeats() ? 4 : +digits(val('weeks'))
     const meta = {
       teacher: val('teacher') || old?.teacher || cfg().name,
       branch: val('branch') ?? old?.branch,
@@ -1040,30 +1247,45 @@ function weeklyPicker(old) {
     let total = 0,
       last = '',
       ok = !!ctx
+    panel.querySelector('[data-weeks]').hidden = repeats()
     for (const [i, time] of chosen) {
       const row = panel.querySelector('[data-row="' + i + '"]'),
         data = ctx?.calendar.find((x) => x.i === i)
       const clash = time && data?.blocked(time),
-        info = row.querySelector('small')
+        info = row.querySelector('small'),
+        input = row.querySelector('input')
+      if (input.value !== time) input.value = time
       info.classList.toggle('busyTime', !!clash)
       info.textContent = !data
         ? 'راجع البداية والمدة والأسابيع'
         : clash
-          ? 'محجوز • ' + clash.date + ' • ' + hourLabel(clash.time)
+          ? 'محجوز • ' + dayLabel(clash.date) + ' • ' + hourLabel(clash.time)
           : time
-            ? hourLabel(time) + ' • أول حصة ' + data.dates[0]
+            ? hourLabel(time) + ' • أول حصة ' + dayLabel(data.dates[0]) + ' ' + shortDate(data.dates[0])
             : 'حدّد وقت الحصة'
       if (!time || clash) ok = false
       if (data) {
         total += data.dates.length
         last = [last, data.dates[data.dates.length - 1]].sort()[1]
       }
+      row.querySelector('.slots').hidden = !!time && !clash && openRow !== i
+      row.querySelector('[data-times]').hidden = !time || !!clash
       for (const el of row.querySelectorAll('[data-slot]')) {
         el.disabled = !data || !!data.blocked(el.dataset.slot)
         el.setAttribute('aria-pressed', String(el.dataset.slot === time))
       }
     }
-    panel.querySelector('.weekTotal').textContent = ok && total ? total + ' حصة • حتى ' + last : ''
+    panel.querySelector('.weekTotal').textContent =
+      ok && total
+        ? total + ' حصة • حتى ' + shortDate(last) + (repeats() ? ' • والجدول بيكمّل لوحده كل أسبوع' : '')
+        : ''
+  }
+  // Most groups meet at the same hour, so the other chosen days start from it.
+  function setTime(i, time) {
+    chosen.set(i, time)
+    for (const [other, held] of chosen) if (!held) chosen.set(other, time)
+    openRow = null
+    update()
   }
   function draw() {
     panel.querySelector('.weekConfig').hidden = !chosen.size
@@ -1077,9 +1299,9 @@ function weeklyPicker(old) {
           names[i] +
           '<input type="time" dir="ltr" value="' +
           chosen.get(i) +
-          '"></label><small></small><div class="slots">' +
+          '"></label><small></small><button type="button" class="link" data-times>غيّر من الأوقات الفاضية</button><div class="slots">' +
           Array.from({ length: 48 }, (_, j) => {
-            const n = (j + 12) % 48,
+            const n = (j + 16) % 48,
               t = String(Math.floor(n / 2)).padStart(2, '0') + (n % 2 ? ':30' : ':00')
             return '<button type="button" data-slot="' + t + '">' + hourLabel(t) + '</button>'
           }).join('') +
@@ -1097,30 +1319,37 @@ function weeklyPicker(old) {
       if (button.hasAttribute('data-weekday')) {
         const i = +button.dataset.weekday
         if (chosen.has(i)) chosen.delete(i)
-        else chosen.set(i, '')
+        else chosen.set(i, [...chosen.values()].find(Boolean) || '')
         button.setAttribute('aria-pressed', String(chosen.has(i)))
         draw()
-      } else if (button.dataset.slot) {
-        const row = button.closest('[data-row]')
-        row.querySelector('input').value = button.dataset.slot
-        chosen.set(+row.dataset.row, button.dataset.slot)
+      } else if (button.hasAttribute('data-times')) {
+        const i = +button.closest('[data-row]').dataset.row
+        openRow = openRow === i ? null : i
         update()
-      }
+      } else if (button.dataset.slot) setTime(+button.closest('[data-row]').dataset.row, button.dataset.slot)
+    }
+    panel.onchange = (ev) => {
+      const row = ev.target.closest('[data-row]')
+      if (row && ev.target.value) setTime(+row.dataset.row, ev.target.value)
     }
     formEl.addEventListener('input', (ev) => {
       const row = ev.target.closest('[data-row]')
       if (row) chosen.set(+row.dataset.row, ev.target.value)
       if (
         row ||
-        ['teacher', 'duration', 'first', 'weeks', 'travel', 'branch', 'room'].includes(ev.target.name)
+        ['teacher', 'duration', 'first', 'weeks', 'repeat', 'travel', 'branch', 'room'].includes(
+          ev.target.name,
+        )
       )
         update()
     })
+    if (chosen.size) draw()
   }
   function build(group) {
     if (!chosen.size) return []
     b.require('teach', old?.id)
-    const ctx = calculate()
+    const ctx = calculate(),
+      repeat = repeats()
     check(ctx, 'راجع تاريخ البداية والمدة وعدد الأسابيع من ١ إلى ١٠٤')
     const out = []
     for (const { i, time, dates, blocked } of ctx.calendar) {
@@ -1139,6 +1368,8 @@ function weeklyPicker(old) {
               date,
               time,
               series,
+              repeat,
+              slot: { date, time },
               tz: cfg().tz,
               terms: { ...group },
             },
@@ -1151,14 +1382,23 @@ function weeklyPicker(old) {
   return { fields, attach, build }
 }
 function addWeekly(g) {
-  const picker = weeklyPicker(g)
+  const rows = all('lesson', 'g', g.id).filter((l) => l.series && !l.cancel),
+    last = rows.reduce((d, l) => (l.date > d ? l.date : d), ''),
+    // A schedule that is about to stop is offered again with the same days and hours.
+    again = endingSchedules().includes(g)
+  const picker = weeklyPicker(
+    g,
+    again ? weeklySlots(g.id) : [],
+    again && last >= day() ? addDays(last, 1) : day(),
+  )
   form(
-    'إضافة مواعيد أسبوعية',
+    again ? 'كمّل المواعيد الأسبوعية' : 'إضافة مواعيد أسبوعية',
     picker.fields,
     () => {
-      const rows = picker.build(g)
-      check(rows.length, 'اختر يومًا واحدًا على الأقل')
-      b.commit('teach', rows, 'إضافة مواعيد أسبوعية')
+      const added = picker.build(g)
+      check(added.length, 'اختر يومًا واحدًا على الأقل')
+      b.commit('teach', added, 'إضافة مواعيد أسبوعية')
+      toast('اتحط في الجدول ' + added.length + ' حصة')
     },
     'إضافة للجدول',
     '<small>' + e(g.name) + ' • ' + g.duration + ' دقيقة • المواعيد الحالية ستظل كما هي.</small>',
@@ -1172,7 +1412,18 @@ const schoolYear = () => String(+day().slice(0, 4) - (+day().slice(5, 7) < 8 ? 1
 const yearLabel = (y) => (y ? y + '/' + (+y + 1) : 'غير مصنّفة')
 const periodLabel = (g) =>
   g.academicYear ? yearLabel(g.academicYear) + ' • ' + termNames[g.semester || 'both'] : 'غير مصنّفة'
-const groupLabel = (g) => g.name + (g.academicYear ? ' • ' + periodLabel(g) : '')
+const groupLabel = (g) => {
+  if (!g.academicYear) return g.name
+  const periods = remember('periods', () => {
+    const names = new Map()
+    for (const x of all('group'))
+      if (!x.archived)
+        names.set(x.name, (names.get(x.name) || new Set()).add((x.academicYear || '') + (x.semester || '')))
+    return names
+  })
+  // The year is worth reading only when the same name exists in another period.
+  return g.name + (g.archived || periods.get(g.name)?.size > 1 ? ' • ' + periodLabel(g) : '')
+}
 function schoolYears() {
   const y = +schoolYear()
   return [
@@ -1237,22 +1488,58 @@ function periodPicker() {
       'فتح السنة',
     )
   return (
-    '<section class="period">' +
-    head('السنة الدراسية', owner() ? btn('سنة جديدة', add, 'plus', 'link') : '') +
-    '<select id="schoolYear" aria-label="السنة الدراسية">' +
+    '<div class="period"><div class="row"><select id="schoolYear" aria-label="السنة الدراسية">' +
     opt([['', 'كل السنوات'], ...schoolYears(), ['none', 'غير مصنّفة']], yearFilter) +
     '</select>' +
+    (owner() ? btn('سنة جديدة', add, 'plus', 'link') : '') +
+    '</div>' +
     (yearFilter === 'none'
       ? ''
       : tabs(['الكل', 'الترم الأول', 'الترم الثاني'], ['', 'first', 'second'].indexOf(termFilter), (i) => {
           termFilter = ['', 'first', 'second'][i]
           refresh()
         })) +
-    '<small>اضغط مطوّلًا على مجموعة للتحديد' +
-    (owner() ? ' أو النقل أو النسخ لسنة جديدة' : '') +
-    '</small></section>'
+    '</div>'
   )
 }
+const weekOrder = (i) => (i + 1) % 7
+// Weekly days and hours, read from the lessons of the coming two weeks or from the last held week.
+function weeklySlots(id) {
+  const rows = all('lesson', 'g', id).filter((l) => l.series && !l.cancel)
+  let from = day(),
+    to = addDays(from, 13),
+    held = rows.filter((l) => l.date >= from && l.date <= to)
+  if (!held.length && rows.length) {
+    to = rows.reduce((d, l) => (l.date > d ? l.date : d), '')
+    held = rows.filter((l) => l.date > addDays(to, -7))
+  }
+  const slots = new Map()
+  for (const l of held) {
+    const { date, time } = l.slot || l
+    slots.set(weekday(date) + time, { i: weekday(date), time })
+  }
+  return [...slots.values()].sort((x, y) => weekOrder(x.i) - weekOrder(y.i) || x.time.localeCompare(y.time))
+}
+function groupTimes(id) {
+  const slots = weeklySlots(id),
+    names = weekNames()
+  if (!slots.length) return ''
+  if (new Set(slots.map((x) => x.time)).size === 1)
+    return slots.map((x) => names[x.i]).join(tr(' و', ' & ')) + ' ' + hourLabel(slots[0].time)
+  return slots.map((x) => names[x.i] + ' ' + hourLabel(x.time)).join('، ')
+}
+const stages = ['ابتدا', 'عداد', 'ثانو', 'جامع'],
+  ordinals = [/اول/, /ثان|تان/, /ثالث|تالت/, /رابع/, /خامس/, /سادس/]
+// School order: primary, preparatory, secondary, then first to sixth. Unknown names go last.
+function gradeRank(name) {
+  if (name === 'بدون صف') return 999
+  const text = norm(name).replace(/[أإآ]/g, 'ا'),
+    stage = stages.findIndex((x) => text.includes(x)),
+    rest = stage < 0 ? text : text.split(stages[stage])[0],
+    year = ordinals.findIndex((x) => x.test(rest))
+  return (stage < 0 ? 50 : stage * 10) + (year < 0 ? 9 : year)
+}
+const currency = () => (cfg().currency === 'EGP' ? 'ج.م' : cfg().currency)
 function setGroupPeriod(rows, copy) {
   b.require('owner')
   form(
@@ -1294,18 +1581,26 @@ function setGroupPeriod(rows, copy) {
 
 function groupForm(old = {}) {
   const picker = !old.id && can('teach') ? weeklyPicker() : null
+  const planOrder = [
+    'شهري',
+    'بالحصة',
+    'باقة',
+    ...plans.filter((p) => !['شهري', 'بالحصة', 'باقة'].includes(p)),
+  ]
   form(
     old.id ? 'تعديل المجموعة' : 'مجموعة جديدة',
     [
       ['name', 'اسم المجموعة', 'text', old.name, true],
-      ...periodFields(old),
-      ['subject', 'المادة', 'text', old.subject],
       ['grade', 'المرحلة والصف', 'text', old.grade],
-      ['plan', 'التسعير', plans, old.plan || 'شهري'],
-      ['price', 'السعر • ' + cfg().currency, 'cash', decimal(old.price || 0)],
+      ['plan', 'التسعير', planOrder, old.plan || 'شهري'],
+      ['planHint', '<small id="planHint"></small>', 'html'],
+      ['price', 'السعر', 'cash', old.price ? decimal(old.price) : '', !old.id],
+      ['count', 'عدد حصص الباقة', 'int', old.count || 8, true],
       ['duration', 'مدة الحصة بالدقائق', 'int', old.duration || 60, true],
       ...(picker?.fields || []),
-      ['count', 'عدد حصص الباقة', 'int', old.count || 8, true],
+      ['more', 'إعدادات إضافية', 'more'],
+      ['subject', 'المادة', 'text', old.subject ?? cfg().specialty],
+      ...periodFields(old),
       ['capacity', 'السعة • ١ للدرس الفردي', 'int', old.capacity || 30, true],
       ['branch', 'الفرع', 'text', old.branch || b.user.branch || 'الرئيسي'],
       ['room', 'القاعة', 'text', old.room],
@@ -1354,6 +1649,29 @@ function groupForm(old = {}) {
     },
   )
   picker?.attach()
+  const el = (name) => dlg.querySelector('[name=' + name + ']')
+  const describe = () => {
+    const plan = el('plan').value,
+      unit = {
+        شهري: ['الشهر', 'month'],
+        باقة: ['الباقة كلها', 'package'],
+        بالحصة: ['الحصة', 'lesson'],
+        بالساعة: ['الساعة', 'hour'],
+      }[plan] || ['الاشتراك', 'plan']
+    el('count').closest('label').hidden = plan !== 'باقة'
+    el('price').closest('label').firstChild.data =
+      tr('سعر ', 'Price per ') + tr(unit[0], unit[1]) + ' • ' + currency()
+    $('#planHint').textContent =
+      {
+        شهري: 'مبلغ ثابت كل شهر مهما كان عدد الحصص.',
+        بالحصة: 'كل حضور بيتسجل على الطالب بتمن الحصة.',
+        باقة: 'الطالب بيدفع عدد حصص، وكل حضور بيخصم حصة لحد ما تخلص.',
+        بالساعة: 'التمن بيتحسب من مدة الحصة.',
+        عائلي: 'اشتراك واحد بيتقسم على الإخوة.',
+      }[plan] || 'اشتراك له بداية ونهاية بتحددهم للطالب.'
+  }
+  el('plan').onchange = describe
+  describe()
 }
 const lessons = () => {
   const ids = new Set(groups().map((g) => g.id))
@@ -1361,44 +1679,328 @@ const lessons = () => {
     .filter((l) => ids.has(l.g) && !l.cancel && (!self() || members(l.g, l.date).length))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
 }
-const lessonTile = (l) =>
+const lessonTile = (l, own) =>
   recordTile(
     l,
-    gname(l.g),
+    // Inside one group the day says more than repeating the group's name.
+    own === true ? dayLabel(l.date) : gname(l.g),
     [
-      l.date === day() ? '' : weekNames()[weekday(l.date)] + ' ' + l.date,
-      hourLabel(l.time),
-      l.kind,
+      own === true || l.date === day() ? '' : dayLabel(l.date),
+      l.kind === 'درس' ? '' : l.kind,
       l.topic,
       l.room && 'قاعة ' + l.room,
+      l.date === day() && l.duration + ' دقيقة',
     ]
       .filter(Boolean)
       .join(' • '),
     () => openLesson(l),
-    'clock-3',
-    badge(l.closed ? 'انتهت' : l.started ? 'جارية' : 'موعد'),
+    timeBox(l.time),
+    l.closed ? badge('انتهت') : l.started ? '<span class="chip live">جارية</span>' : '',
   )
-function dashboard() {
-  if (owner()) {
-    const date = day()
-    for (const sub of all('sub'))
-      if (
-        !get('group', sub.g)?.archived &&
-        !get('student', sub.s)?.trash &&
-        sub.auto &&
-        sub.end < date &&
-        !get('log', 'family-' + sub.familyId) &&
-        !get('log', 'renew-' + sub.id) &&
-        (!sub.freeze || sub.freeze < date)
-      ) {
-        try {
-          b.renew(sub.id, true)
-        } catch (err) {
-          toast('راجع التجديد • ' + err.message)
-        }
+const timeBox = (t) => '<span class="when">' + e(hourLabel(t)) + '</span>'
+// Work the ledger does by itself when its owner opens the first screen.
+function maintain() {
+  const date = day()
+  for (const sub of all('sub'))
+    if (
+      !get('group', sub.g)?.archived &&
+      !get('student', sub.s)?.trash &&
+      sub.auto &&
+      sub.end < date &&
+      !get('log', 'family-' + sub.familyId) &&
+      !get('log', 'renew-' + sub.id) &&
+      (!sub.freeze || sub.freeze < date)
+    ) {
+      try {
+        b.renew(sub.id, true)
+      } catch (err) {
+        toast('راجع التجديد • ' + err.message)
       }
+    }
+  try {
+    b.continueWeekly()
+  } catch (err) {
+    toast('راجع الجدول • ' + err.message)
   }
-  let ls = lessons(),
+}
+function hero(l) {
+  const today = l.date === day(),
+    act = can('attend') && !self()
+  return (
+    '<section class="hero"><div class="row">' +
+    badge(l.started ? 'الحصة الجارية' : 'الحصة القادمة') +
+    '<small>' +
+    e(dayLabel(l.date)) +
+    '</small></div><h1>' +
+    e(gname(l.g)) +
+    '</h1><div class="row">' +
+    ic('clock-3') +
+    e(
+      [
+        hourLabel(l.time),
+        l.duration + ' دقيقة',
+        l.room && 'قاعة ' + l.room,
+        !self() && members(l.g, l.date).length + ' طالب',
+      ]
+        .filter(Boolean)
+        .join(' • '),
+    ) +
+    '</div>' +
+    btn(
+      act && l.started ? 'كمّل الحصة' : act && today ? 'ابدأ الحصة' : 'تفاصيل الحصة',
+      () => (act && today && !l.started ? startLesson(l) : openLesson(l)),
+      act && (today || l.started) ? 'circle-play' : 'calendar-days',
+    ) +
+    '</section>'
+  )
+}
+function startLesson(l) {
+  const run = () => {
+    b.commit('attend', [{ ...l, started: Date.now() }], 'بدء حصة')
+    go(session, l.id)
+  }
+  if (l.date === day()) return run()
+  confirmDo(
+    'بدء حصة ' + dayLabel(l.date),
+    gname(l.g) + ' • ' + hourLabel(l.time) + ' — الحضور هيتسجل بتاريخ ' + shortDate(l.date) + '.',
+    run,
+    'ابدأ الحصة',
+  )
+}
+function lessonSheet(l) {
+  const when = dayLabel(l.date) + ' ' + tr('الساعة', 'at') + ' ' + hourLabel(l.time)
+  menu(
+    gname(l.g),
+    [when, l.duration + ' دقيقة', l.room && 'قاعة ' + l.room, l.topic].filter(Boolean).join(' • '),
+    [
+      can('attend') && ['ابدأ الحصة', () => startLesson(l), 'circle-play', 'primary full'],
+      can('teach') && ['تغيير الميعاد', () => schedule(l.g, l), 'calendar-clock'],
+      can('teach') && ['إلغاء الحصة', () => cancelLesson(l), 'calendar-off'],
+      can('report') && [
+        'رسالة لجروب الأهالي',
+        () =>
+          announce(
+            l.g,
+            'تذكير بحصة ' +
+              gname(l.g) +
+              ' ' +
+              fullDay(l.date) +
+              ' الساعة ' +
+              hourLabel(l.time) +
+              '.\n' +
+              cfg().name,
+          ),
+        'message-circle',
+      ],
+      ['صفحة المجموعة', () => go(groupPage, l.g), 'users'],
+    ],
+  )
+}
+// One text for the parents' group chat. The teacher picks the chat and sends it.
+function announce(g, text, why = '') {
+  b.require('report', g)
+  form(
+    'رسالة لجروب الأهالي',
+    [['text', 'نص الرسالة', 'area', text, true]],
+    (v) => send(v.text),
+    'اختار الجروب وابعت',
+    hint(why || 'هتفتح قايمة المشاركة علشان تختار الجروب بنفسك. مفيش رسالة بتتبعت لوحدها.'),
+  )
+}
+// Past lessons that were never opened, and opened ones that were never finished.
+function pastLessons() {
+  if (!can('attend') || self()) return []
+  const from = addDays(day(), -21)
+  return lessons().filter((l) => l.date < day() && !l.closed && (l.started || l.date >= from))
+}
+function pendingLessons() {
+  b.require('attend')
+  const rows = pastLessons(),
+    idle = rows.filter((l) => !l.started && can('teach', l.g))
+  return (
+    '<h2>حصص محتاجة تسجيل</h2>' +
+    hint('سجّل حضورها، أو عرّفنا إنها ماحصلتش، علشان الحساب والتقارير يفضلوا مظبوطين.') +
+    rows
+      .map(
+        (l) =>
+          '<section class="groupcard">' +
+          lessonTile(l) +
+          wrap(
+            btn(
+              l.started ? 'كمّل الحصة' : 'سجّل الحضور',
+              () => (l.started ? go(session, l.id) : startLesson(l)),
+              'circle-play',
+              'primary',
+            ),
+            !l.started && can('teach', l.g) ? btn('ماحصلتش', () => cancelLesson(l), 'calendar-off') : '',
+            !l.started && can('teach', l.g) ? btn('اتنقلت', () => schedule(l.g, l), 'calendar-clock') : '',
+          ) +
+          '</section>',
+      )
+      .join('') +
+    (idle.length > 1
+      ? btn(
+          'كلها ماحصلتش',
+          () =>
+            confirmDo(
+              'إلغاء الحصص اللي فاتت',
+              idle.length + ' حصة من غير حضور هتتلغي. مفيش أي خصم على الطلاب.',
+              () => dropLessons(idle, 'لم تُعقد'),
+              'إلغاء الحصص',
+            ),
+          'calendar-off',
+          'soft full',
+        )
+      : '') +
+    (rows.length ? '' : empty('كل الحصص اتسجلت'))
+  )
+}
+function dropLessons(rows, reason) {
+  const ids = new Set(rows.map((x) => x.id))
+  b.commit(
+    'teach',
+    [
+      ...rows.map((x) => ({ ...x, cancel: true, cancelReason: reason })),
+      ...all('pass')
+        .filter((p) => ids.has(p.booked))
+        .map((p) => ({ ...p, booked: '' })),
+    ],
+    'إلغاء حصص • ' + reason,
+  )
+}
+// Groups whose weekly lessons stop within days although they still have students.
+function endingSchedules() {
+  if (!can('teach') || self()) return []
+  const soon = addDays(day(), 7),
+    recent = addDays(day(), -21)
+  return groups().filter((g) => {
+    if (!can('teach', g.id) || !members(g.id).length) return false
+    const rows = all('lesson', 'g', g.id).filter((l) => l.series && !l.cancel)
+    if (rows.length < 2 || rows.some((l) => l.repeat && l.date >= day())) return false
+    const last = rows.reduce((d, l) => (l.date > d ? l.date : d), '')
+    return last <= soon && last >= recent
+  })
+}
+// Repeated appointments that could not be booked because something else holds the time.
+const clashes = () =>
+  can('teach') ? all('lesson').filter((l) => l.clash && l.cancel && l.date >= day() && can('teach', l.g)) : []
+function clashList() {
+  return (
+    '<h2>مواعيد متعارضة</h2>' +
+    hint('مواعيد متكررة ماتحطتش في الجدول لأن فيه ميعاد تاني في نفس الوقت. غيّر وقتها أو سيبها ملغية.') +
+    clashes()
+      .map(
+        (l) =>
+          '<section><strong>' +
+          e(gname(l.g)) +
+          '</strong><small>' +
+          e(dayLabel(l.date) + ' • ' + hourLabel(l.time) + ' • ' + l.cancelReason) +
+          '</small>' +
+          wrap(
+            btn('تغيير الميعاد', () => schedule(l.g, l), 'calendar-clock', 'primary'),
+            btn('سيبها ملغية', () => {
+              b.commit('teach', [{ ...l, clash: false }], 'تأكيد إلغاء ميعاد')
+              refresh()
+            }),
+          ) +
+          '</section>',
+      )
+      .join('')
+  )
+}
+function alertRows() {
+  if (self()) return ''
+  const rows = []
+  const add = (n, name, title, sub, fn) => {
+    if (n) rows.push(tile(title, sub, fn, name, count(n), 'gold'))
+  }
+  const past = pastLessons()
+  add(past.length, 'calendar-clock', 'حصص محتاجة تسجيل', 'فاتت ومتقفلتش أو متسجلش حضورها', () =>
+    go(pendingLessons),
+  )
+  if (can('finance')) {
+    const late = arrears()
+    add(late.length, 'hand-coins', 'عليهم فلوس', 'الإجمالي ' + fmt(sum(late, 'total')), () => go(arrearsPage))
+    add(renewals().length, 'refresh-cw', 'اشتراكات محتاجة تجديد', 'خلصت أو قربت تخلص', () => go(subList))
+  }
+  const ending = endingSchedules()
+  add(ending.length, 'calendar-days', 'مواعيد هتخلص', ending.map((g) => g.name).join('، '), () =>
+    ending.length === 1 ? addWeekly(ending[0]) : go(endingPage),
+  )
+  const held = clashes()
+  add(held.length, 'triangle-alert', 'مواعيد متعارضة', 'ميعاد متكرر وقته محجوز', () => go(clashList))
+  add(followRows().length, 'list-checks', 'طلاب محتاجين متابعة', 'غياب أو تأخير أو واجبات', () => go(follow))
+  if (can('finance')) {
+    const monthly = repeating()
+    add(monthly.length, 'receipt', 'مصروفات شهرية', 'لسه متسجلتش الشهر ده', () => go(repeatingPage))
+  }
+  if (
+    owner() &&
+    space === 'main' &&
+    all('student').length &&
+    (cfg().backupAttempt
+      ? addDays(cfg().backupAttempt, cfg().remind || 7) <= day()
+      : all('log')[0]?.at.slice(0, 10) < addDays(day(), -1))
+  )
+    rows.push(
+      tile(
+        'خد نسخة أمان',
+        cfg().backupAttempt
+          ? 'آخر نسخة ' + dayLabel(cfg().backupAttempt)
+          : 'لسه مفيش نسخة محفوظة برّه التطبيق',
+        backup,
+        'database',
+        '',
+        'gold',
+      ),
+    )
+  return rows.length ? head('محتاج انتباهك') + box(rows) : ''
+}
+const endingPage = () =>
+  '<h2>مواعيد هتخلص</h2>' +
+  hint('آخر حصص متسجلة للمجموعات دي قربت. كمّل المواعيد علشان الجدول والتنبيهات يفضلوا شغالين.') +
+  box(
+    endingSchedules().map((g) => tile(groupLabel(g), groupTimes(g.id), () => addWeekly(g), 'calendar-plus')),
+  )
+// Shown only until a new ledger has its first group, students, schedule and attendance.
+function firstSteps() {
+  if (!owner() || space !== 'main' || cfg().guided) return ''
+  const g = groups()[0],
+    steps = [
+      ['ضيف أول مجموعة', !!all('group').length, () => groupForm()],
+      ['ضيف أسماء طلابك', !!all('student').length, () => pasteStudents(g?.id)],
+      ['حدد مواعيد الحصص', all('lesson').length > 0, () => addWeekly(g)],
+      ['خد حضور أول حصة', !!all('attendance').length, () => start(g?.id)],
+    ],
+    next = steps.findIndex((x) => !x[1])
+  if (next < 0) return ''
+  return (
+    '<section class="steps"><div class="bar"><h3>خطوات البداية</h3>' +
+    btn(
+      'إخفاء',
+      () => {
+        b.commit('owner', [{ ...cfg(), guided: true }], 'إخفاء خطوات البداية')
+        refresh()
+      },
+      '',
+      'link',
+    ) +
+    '</div>' +
+    steps
+      .map(([label, done, fn], i) =>
+        done
+          ? '<div class="step done">' + ic('circle-check') + '<span>' + label + '</span></div>'
+          : i === next
+            ? btn(label, fn, 'arrow-right', 'primary full')
+            : '<div class="step"><i>' + (i + 1) + '</i><span>' + label + '</span></div>',
+      )
+      .join('') +
+    '</section>'
+  )
+}
+function dashboard() {
+  if (owner()) maintain()
+  const ls = lessons(),
     daily = ls.filter((l) => l.date === day()),
     current = mins(now()),
     next =
@@ -1410,9 +2012,12 @@ function dashboard() {
     agenda = [
       ...daily.map((l) => ({ time: l.time, html: lessonTile(l) })),
       ...examsToday.map((x) => ({ time: x.time || '', html: examTile(x) })),
-    ].sort((x, y) => x.time.localeCompare(y.time))
+    ].sort((x, y) => x.time.localeCompare(y.time)),
+    steps = firstSteps()
   let html =
-    '<small>' +
+    '<div class="hello"><h2>' +
+    e(tr('أهلًا، ', 'Welcome, ') + (owner() ? cfg().name : b.user.name)) +
+    '</h2><small>' +
     e(
       new Intl.DateTimeFormat(english() ? 'en-GB' : 'ar-EG', {
         timeZone: cfg().tz,
@@ -1421,28 +2026,10 @@ function dashboard() {
         month: 'long',
       }).format(new Date()),
     ) +
-    '</small><h2>أهلًا، ' +
-    e(owner() ? cfg().name : b.user.name) +
-    '</h2>'
-  if (next)
-    html +=
-      '<section class="hero"><div class="row">' +
-      badge(next.started ? 'الحصة الجارية' : 'الحصة القادمة') +
-      '<small>' +
-      e(next.date === day() ? 'اليوم' : next.date) +
-      '</small></div><h1>' +
-      e(gname(next.g)) +
-      '</h1><div class="row">' +
-      ic('clock-3') +
-      e(hourLabel(next.time) + ' • ' + next.duration + ' دقيقة' + (next.room ? ' • قاعة ' + next.room : '')) +
-      '</div>' +
-      btn(
-        can('attend') ? (next.started ? 'كمّل الحصة' : 'ابدأ الحصة') : 'تفاصيل الحصة',
-        () => openLesson(next),
-        'circle-play',
-      ) +
-      '</section>'
-  else
+    '</small></div>' +
+    steps
+  if (next) html += hero(next)
+  else if (!steps)
     html +=
       '<section class="hero"><small>جدولك</small><h1>لا توجد حصة قادمة</h1>' +
       (can('attend')
@@ -1454,61 +2041,37 @@ function dashboard() {
         : '') +
       '</section>'
   if (!self())
+    html += quick([
+      can('attend') && groups().length && ['circle-play', 'حصة جديدة', () => start()],
+      can('roster') && ['user-plus', 'طالب جديد', () => studentForm()],
+      can('pay') && ['wallet', 'تحصيل', () => payment()],
+      ['calendar-days', 'الجدول', () => go(calendar)],
+    ])
+  html += alertRows()
+  if (agenda.length && !(agenda.length === 1 && daily[0] === next))
     html +=
-      '<div class="grid three">' +
-      (can('roster') ? btn('طالب جديد', () => studentForm(), 'user-plus', '') : '') +
-      (can('pay') ? btn('تحصيل', () => payment(), 'receipt', '') : '') +
-      btn('الجدول', () => go(calendar), 'calendar-days', '') +
+      head('جدول اليوم') +
+      '<div class="menuList"><div class="todaySummary">' +
+      [
+        tr('الحصص', 'Lessons') + ' ' + daily.length,
+        examsToday.length && tr('الامتحانات', 'Exams') + ' ' + examsToday.length,
+        tr('حصص انتهت', 'Completed') + ' ' + daily.filter((l) => l.closed).length,
+      ]
+        .filter(Boolean)
+        .join(' • ') +
+      '</div>' +
+      agenda.map((x) => x.html).join('') +
       '</div>'
-  html +=
-    head(
-      'جدول اليوم',
-      btn('التقويم', () => go(calendar), 'chevron-left', 'link'),
-    ) +
-    '<section>' +
-    (agenda.length
-      ? '<div class="todaySummary">' +
-        (english() ? 'Lessons' : 'الحصص') +
-        ' ' +
-        daily.length +
-        ' • ' +
-        (english() ? 'Exams' : 'الامتحانات') +
-        ' ' +
-        examsToday.length +
-        ' • ' +
-        (english() ? 'Completed' : 'حصص انتهت') +
-        ' ' +
-        daily.filter((l) => l.closed).length +
-        '</div>' +
-        agenda.map((x) => x.html).join('')
-      : empty('لا توجد مواعيد اليوم')) +
-    '</section>'
   if (can('finance')) {
-    let a = reportRows({ from: day(), to: day() })
+    const rows = reportRows({ from: day(), to: day() }),
+      cash = rows.filter((r) => r.cash > 0 && !r.internal),
+      spent = rows.filter((r) => r.expense)
     html += grid(
-      ...[
-        ['تحصيل اليوم', 'cash'],
-        ['مصروفات', 'expense'],
-      ].map(([title, k]) => {
-        let rows = a.filter((r) => (k === 'cash' ? r.cash > 0 && !r.internal : r.expense))
-        return stat(title, fmt(sum(rows, k)), () => go(entries, rows, title))
-      }),
+      stat('تحصيل اليوم', fmt(sum(cash, 'cash')), () => go(entries, cash, 'تحصيل اليوم')),
+      stat('مصروفات اليوم', fmt(sum(spent, 'expense')), () => go(entries, spent, 'مصروفات اليوم')),
     )
   }
-  if (!self()) html += tile('مهام المتابعة', 'الغياب والتأخير والواجبات', () => go(follow), 'list-checks')
-  if (can('finance'))
-    html += tile(
-      'اشتراكات قاربت على الانتهاء',
-      'خلال ٧ أيام أو بقيت حصة واحدة',
-      () => go(subList),
-      'bell',
-      '',
-      'gold',
-    )
   if (self()) html += students().map(studentTile).join('')
-  if (owner() && (!cfg().backupAttempt || addDays(cfg().backupAttempt, cfg().remind || 7) <= day()))
-    html += tile('تذكير بالنسخ الاحتياطي', 'احفظ نسخة مشفّرة في مكان آمن', backup, 'database')
-  if (can('finance')) html += recurring()
   if (space === 'demo' && owner())
     html += btn('الخروج من التجربة', () => boot('main'), 'arrow-right', 'soft full')
   return html
@@ -1518,28 +2081,13 @@ function gradeNames() {
   return [...new Set([...(owner() ? all('schoolgrade').map((x) => x.name) : []), ...groups().map(gradeOf)])]
 }
 function groupList() {
-  const visible = groups().filter(matchesPeriod)
-  const upcoming = new Map()
+  const visible = groups().filter(matchesPeriod).sort(byName),
+    upcoming = new Map()
   for (const lesson of lessons())
     if (!lesson.closed && lesson.date >= day() && !upcoming.has(lesson.g)) upcoming.set(lesson.g, lesson)
-  const gradeHeader = (grade) => {
-    const row = owner() && all('schoolgrade').find((x) => x.name === grade)
-    return (
-      '<div ' +
-      (row ? pickAttr(row) : '') +
-      '>' +
-      head(
-        grade,
-        can('roster')
-          ? btn('مجموعة', () => groupForm({ grade: grade === 'بدون صف' ? '' : grade }), 'plus', 'link')
-          : '',
-      ) +
-      '</div>'
-    )
-  }
-  const grades = gradeNames().filter(
-    (n) => (!yearFilter && !termFilter) || visible.some((g) => gradeOf(g) === n),
-  )
+  const grades = gradeNames()
+    .filter((n) => (!yearFilter && !termFilter) || visible.some((g) => gradeOf(g) === n))
+    .sort((x, y) => gradeRank(x) - gradeRank(y) || collator.compare(x, y))
   const add = () =>
     form(
       'صف جديد',
@@ -1551,52 +2099,73 @@ function groupList() {
       },
       'حفظ وإضافة مجموعة',
     )
+  const heading = (grade) => {
+    const row = owner() && all('schoolgrade').find((x) => x.name === grade)
+    return (
+      '<div ' +
+      (row ? pickAttr(row) : '') +
+      '>' +
+      head(
+        grade,
+        can('roster')
+          ? icon('plus', 'مجموعة جديدة في ' + grade, () =>
+              groupForm({ grade: grade === 'بدون صف' ? '' : grade }),
+            )
+          : '',
+      ) +
+      '</div>'
+    )
+  }
+  const card = (g) => {
+    const next = upcoming.get(g.id),
+      times = groupTimes(g.id)
+    return (
+      '<section class="groupcard" ' +
+      pickAttr(g) +
+      '>' +
+      tile(
+        groupLabel(g),
+        [members(g.id).length + ' طالب', can('finance') ? g.plan + ' ' + fmt(g.price) : '']
+          .filter(Boolean)
+          .join(' • '),
+        () => go(groupPage, g.id),
+        'users',
+      ) +
+      (times || next
+        ? '<small class="when2">' +
+          ic('clock-3') +
+          '<span>' +
+          e(times || dayLabel(next.date) + ' • ' + hourLabel(next.time)) +
+          '</span></small>'
+        : '') +
+      (can('attend')
+        ? wrap(
+            btn('حصة جديدة', () => start(g.id), 'circle-play', 'primary'),
+            can('finance') ? btn('دفع الشهر', () => go(dues, g.id), 'wallet') : '',
+          )
+        : '') +
+      '</section>'
+    )
+  }
   return (
-    periodPicker() +
-    wrap(
-      owner() ? btn('صف جديد', add, 'plus', 'primary') : '',
-      can('roster') ? btn('مجموعة جديدة', () => groupForm(), 'users') : '',
-      can('teach') ? btn('لائحة الشرف', () => go(honors), 'trophy') : '',
-    ) +
+    (groups().length ? periodPicker() : '') +
+    (can('roster') ? primary('مجموعة جديدة', () => groupForm(), 'plus') : '') +
     (!visible.length ? empty('لا توجد مجموعات هنا بعد') : '') +
     grades
       .map(
         (grade) =>
-          gradeHeader(grade) +
+          (grades.length > 1 || grade !== 'بدون صف' ? heading(grade) : '') +
           visible
             .filter((g) => gradeOf(g) === grade)
-            .map((g) => {
-              const next = upcoming.get(g.id)
-              return (
-                '<section class="groupcard" ' +
-                pickAttr(g) +
-                '>' +
-                tile(
-                  g.name,
-                  [
-                    periodLabel(g),
-                    g.subject,
-                    members(g.id).length + ' طالب',
-                    can('finance') ? g.plan + ' ' + fmt(g.price) : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' • '),
-                  () => go(groupPage, g.id),
-                  'users',
-                ) +
-                (next ? '<small>' + e(next.date + '  •  ' + next.time) + '</small>' : '') +
-                (can('attend')
-                  ? wrap(
-                      btn('حصة جديدة', () => start(g.id), 'circle-play', 'primary'),
-                      can('finance') ? btn('دفع الشهر', () => go(dues, g.id), 'wallet') : '',
-                    )
-                  : '') +
-                '</section>'
-              )
-            })
+            .map(card)
             .join(''),
       )
-      .join('')
+      .join('') +
+    wrap(
+      can('teach') && visible.length ? btn('لائحة الشرف', () => go(honors), 'trophy') : '',
+      owner() ? btn('صف جديد', add, 'plus') : '',
+    ) +
+    (visible.length && owner() ? hint('اضغط مطوّلًا على أي مجموعة علشان تنقلها أو تنسخها أو تحذفها.') : '')
   )
 }
 function groupPage(id) {
@@ -1604,65 +2173,91 @@ function groupPage(id) {
   let g = get('group', id),
     a = members(id)
   if (g.archived) return empty('المجموعة في السلة')
+  const coming = lessons().filter((x) => x.g === id && x.date >= day() && !x.closed),
+    done = lessons().filter((x) => x.g === id && x.date === day() && x.closed),
+    month = day().slice(0, 7)
+  const row = (s) => {
+    const marks = all('attendance', 's', s.id).filter(
+      (x) => x.g === id && x.state && x.date.slice(0, 7) === month && !get('lesson', x.l)?.cancel,
+    )
+    return (
+      '<div class="person">' +
+      recordTile(
+        s,
+        s.name,
+        s.code +
+          (marks.length
+            ? ' • حضر ' + marks.filter((x) => attending(x.state)).length + ' من ' + marks.length + ' الشهر ده'
+            : ''),
+        () => go(profile, s.id),
+        'user-round',
+      ) +
+      quickWhats(s, id) +
+      '</div>'
+    )
+  }
   return (
     '<h2>' +
-    e(g.name) +
-    '</h2><small>' +
+    e(groupLabel(g)) +
+    '</h2><div class="meta"><span>' +
     e(
       [
-        periodLabel(g),
-        g.subject,
+        groupTimes(id),
         g.grade,
-        g.teacher,
-        g.branch,
-        g.room,
-        g.duration + ' د',
+        g.subject,
+        norm(g.teacher) !== norm(cfg().name) && g.teacher,
+        g.branch !== 'الرئيسي' && g.branch,
+        g.room && 'قاعة ' + g.room,
         can('finance') ? g.plan + ' ' + fmt(g.price) : '',
+        g.academicYear && periodLabel(g),
       ]
         .filter(Boolean)
         .join(' • '),
     ) +
-    '</small>' +
+    '</span>' +
+    (can('roster', id) ? btn('تعديل', () => groupForm(g), 'pencil', 'link') : '') +
+    '</div>' +
     (can('attend') ? primary('ابدأ الحصة', () => start(id), 'circle-play') : '') +
-    (can('finance') ? btn('دفع الشهر', () => go(dues, id), 'wallet', 'soft full') : '') +
-    wrap(
-      can('roster')
-        ? btn('طالب جديد', () => studentForm(id), 'user-plus') + btn('تعديل', () => groupForm(g), 'pencil')
-        : '',
-      can('teach')
-        ? btn('مواعيد أسبوعية', () => addWeekly(g), 'calendar-days') +
-            btn('موعد', () => schedule(id), 'calendar-days') +
-            btn('المنهج', () => go(curriculum, id), 'library-big') +
-            btn('واجب', () => go(homework, id), 'notebook-pen')
-        : '',
-      can('grade') ? btn('امتحان', () => go(exams, id), 'timer') : '',
-      can('report') ? btn('تقارير', () => go(batch, id), 'file-text') : '',
-    ) +
+    quick([
+      can('finance') && ['wallet', 'دفع الشهر', () => go(dues, id)],
+      can('roster') && ['user-plus', 'طالب جديد', () => studentForm(id)],
+      can('attend') && !self() && ['table-2', 'كشف الحضور', () => go(attendanceSheet, id)],
+      can('teach') && ['calendar-days', 'مواعيد أسبوعية', () => addWeekly(g)],
+      can('teach') && ['notebook-pen', 'واجب', () => go(homework, id)],
+      can('grade') && ['timer', 'امتحان', () => go(exams, id)],
+      can('report') && ['message-circle', 'رسائل', () => groupMessages(id)],
+      can('report') && ['file-text', 'تقارير', () => go(batch, id)],
+    ]) +
     head(
       'الحصص',
-      btn('التقويم', () => go(calendar, day(), 'شهر', id), '', 'link'),
+      (can('teach') ? btn('موعد', () => schedule(id), 'plus', 'link') : '') +
+        btn('التقويم', () => go(calendar, day(), 'شهر', id), '', 'link'),
     ) +
-    lessons()
-      .filter((x) => x.g === id && x.date >= day())
-      .slice(0, 4)
-      .map(lessonTile)
-      .join('') +
-    head('الطلاب') +
-    searchList(
-      a,
-      (s) => '<div class="row"><div class="grow">' + studentTile(s) + '</div>' + quickWhats(s, id) + '</div>',
-    )
+    (box([...done, ...coming.slice(0, 2)].map((l) => lessonTile(l, true))) ||
+      '<section class="hint">مفيش مواعيد جاية. حدد المواعيد الأسبوعية علشان الجدول والتنبيهات يشتغلوا.</section>') +
+    head('الطلاب' + (a.length ? ' • ' + a.length : '')) +
+    (a.length > 6
+      ? searchList(a, row)
+      : searchList(a, row).replace('class="search"', 'class="search" hidden')) +
+    (!a.length && can('roster')
+      ? wrap(
+          btn('لصق قايمة أسماء', () => pasteStudents(id), 'clipboard-paste'),
+          btn('استيراد من إكسل', () => importFile(id), 'upload'),
+        )
+      : '')
   )
 }
 const studentTile = (s) =>
   recordTile(s, s.name, s.code + ' • ' + (s.grade || 'طالب'), () => go(profile, s.id), 'user-round')
 let searchData
-function searchList(arr, fn = studentTile, extra = false) {
+function searchList(arr, fn = studentTile, extra = false, middle = '') {
   searchData = { arr, fn, extra }
   return (
     '<label class="search">' +
     ic('search') +
-    '<input id="q" type="search" aria-label="البحث" placeholder="الاسم أو الكود أو الهاتف"></label><div id="results"></div>'
+    '<input id="q" type="search" aria-label="البحث" placeholder="الاسم أو الكود أو الهاتف"></label>' +
+    middle +
+    '<div id="results"></div>'
   )
 }
 function bindSearch(query, previousLimit) {
@@ -1794,29 +2389,6 @@ function studentList() {
       memberships.get(m.s).add(groupLabel(g))
     }
   const people = students().filter((s) => !scoped || memberships.has(s.id))
-  const label = group
-    ? gname(group)
-    : [year === 'none' ? 'غير مصنّفة' : year ? yearLabel(year) : '', termNames[term]]
-        .filter(Boolean)
-        .join(' • ')
-  const filter = globalSearch
-    ? ''
-    : head('الطلاب • ' + people.length, btn('تصفية الطلاب', filterStudents, 'search')) +
-      (scoped
-        ? head(
-            e(label),
-            btn(
-              'مسح التصفية',
-              () => {
-                rosterScope = {}
-                refresh()
-              },
-              'x',
-              'link',
-            ),
-          )
-        : '')
-  const target = group || (scoped ? list[0]?.id : undefined)
   const row = (s) =>
     recordTile(
       s,
@@ -1825,21 +2397,44 @@ function studentList() {
       () => go(profile, s.id),
       'user-round',
     )
-  return (
-    filter +
+  if (globalSearch) return '<h2>بحث</h2>' + searchList(people, row, true)
+  const label = group
+    ? gname(group)
+    : [year === 'none' ? 'غير مصنّفة' : year ? yearLabel(year) : '', termNames[term]]
+        .filter(Boolean)
+        .join(' • ')
+  const target = group || (scoped ? list[0]?.id : undefined)
+  return searchList(
+    people,
+    row,
+    scoped ? list : true,
     (can('roster')
-      ? primary('إضافة طالب', () => studentForm(target), 'user-plus') +
-        wrap(
-          btn('استيراد', () => importFile(target), 'upload'),
-          can('export')
-            ? btn('تصدير', () => exportStudents(b.search($('#q').value, people)), 'download')
-            : '',
-        )
+      ? quick([
+          ['user-plus', 'إضافة طالب', () => studentForm(target)],
+          ['clipboard-paste', 'لصق أسماء', () => pasteStudents(target)],
+          ['upload', 'استيراد', () => importFile(target)],
+          can('export') && ['download', 'تصدير', () => exportStudents(b.search($('#q').value, people))],
+        ])
       : '') +
-    searchList(people, row, scoped ? list : true)
+      head('الطلاب • ' + people.length, btn('تصفية الطلاب', filterStudents, 'users', 'link')) +
+      (scoped
+        ? '<div class="undoBar"><span>' +
+          e(label) +
+          '</span>' +
+          btn(
+            'مسح التصفية',
+            () => {
+              rosterScope = {}
+              refresh()
+            },
+            'x',
+            'link',
+          ) +
+          '</div>'
+        : ''),
   )
 }
-function studentForm(g, old) {
+function studentForm(g, old, again = false) {
   if (!old && !groups().length) return groupForm()
   const s = old || {}
   form(
@@ -1849,107 +2444,66 @@ function studentForm(g, old) {
       !old && ['g', 'المجموعة', options(groups()), g || groups().find(matchesPeriod)?.id, true],
       ['phone', 'هاتف ولي الأمر', 'tel', s.phone],
       ['studentPhone', 'هاتف الطالب', 'tel', s.studentPhone],
+      !old && ['again', 'احفظ وضيف طالب تاني بعده', 'check', again],
+      ['more', old ? 'بيانات أكتر' : 'صورة وبيانات إضافية', 'more'],
       ['photo', 'صورة الطالب من الملفات • اختياري', 'file'],
       s.photo && ['clearPortrait', 'إزالة الصورة من الملف والكارنيه', 'check'],
       old && ['grade', 'الصف', 'text', s.grade],
-      old && ['school', 'المدرسة', 'text', s.school],
-      old && ['address', 'العنوان', 'text', s.address],
-      old && ['family', 'رمز الأسرة', 'text', s.family],
-      old && ['note', 'ملاحظات داخلية', 'area', s.note],
+      ['school', 'المدرسة', 'text', s.school],
+      ['address', 'العنوان', 'text', s.address],
+      ['family', 'رمز الأسرة • نفس الرمز للإخوة', 'text', s.family],
+      ['note', 'ملاحظات داخلية', 'area', s.note],
+      ['mainReports', 'ولي الأمر يستلم النتايج والتقارير', 'check', s.mainReports ?? true],
+      ['mainFinance', 'ولي الأمر يستلم الحساب والإيصالات', 'check', s.mainFinance ?? true],
     ],
     async (v) => {
       if (v.photo) v.photo = await portrait(v.photo)
       else v.photo = v.clearPortrait ? null : s.photo
       delete v.clearPortrait
-      if (old) b.commit('roster', [{ ...old, ...v }], 'تعديل طالب')
-      else {
-        let { g, ...info } = v,
-          id = b.student(v.name, g, { ...info, grade: get('group', g).grade })
-        go(profile, id)
-      }
+      const { again: another, g: into, ...info } = v
+      if (old) return b.commit('roster', [{ ...old, ...info }], 'تعديل طالب') && undefined
+      const id = b.student(info.name, into, { ...info, grade: get('group', into).grade })
+      if (!another) return go(profile, id)
+      refresh()
+      studentForm(into, null, true)
+      toast('اتضاف ' + info.name.trim())
+      return false
     },
+    old ? 'حفظ' : 'إضافة',
   )
 }
 function profile(id, k = 0) {
   const s = get('student', id),
-    ms = personal('member', id),
-    gs = ms.filter((m) => active(m, day())),
+    ms = personal('member', id).filter((m) => m.start !== m.end && !get('group', m.g)?.archived),
+    now = ms.filter((m) => active(m, day())),
     finance = can('finance'),
-    balance = finance ? totals(personal('entry', id)) : null
-  let names = ['نظرة عامة', 'الحضور', 'الواجبات', 'الامتحانات', 'الأداء']
+    staff = !self(),
+    edit = staff && can('roster')
+  const names = ['نظرة عامة', 'الحضور', 'الواجبات', 'الامتحانات', 'الأداء']
   if (finance) names.push('الحساب')
-  if (!self()) names.push('المذكرات', 'التعويضات', 'الملاحظات', 'التغييرات')
-  let body = '',
-    title = names[k]
-  if (!k)
-    body =
-      '<section class="pupil">' +
-      (s.photo ? '<img alt="صورة الطالب" class="portrait" src="' + e(s.photo) + '">' : '') +
-      '<h3>' +
-      e([s.grade, s.school].filter(Boolean).join(' • ')) +
-      '</h3>' +
-      (!self() && can('roster')
-        ? '<bdi>' +
-          e(
-            [s.phone && 'ولي الأمر ' + s.phone, s.studentPhone && 'الطالب ' + s.studentPhone]
-              .filter(Boolean)
-              .join(' • '),
-          ) +
-          '</bdi><p>' +
-          e(s.address) +
-          '</p>' +
-          wrap(
-            btn('تعديل', () => studentForm(null, s), 'pencil'),
-            btn('ولي أمر', () => guardian(s), 'user-plus'),
-            btn('نقل أو إيقاف', () => transfer(s, gs)),
-            btn('كارنيه', () => cards([s]), 'id-card'),
-            owner() ? btn('أرشفة', () => archiveOne(s)) : ' ',
-          )
-        : '') +
-      (!self() && can('roster')
-        ? (s.parents || [])
-            .map((p, i) => tile(p.name, p.relation + ' • ' + p.phone, () => guardian(s, i), 'user-round'))
-            .join('')
-        : '') +
-      ms
-        .map((m) => tile(gname(m.g), m.start + ' • ' + (m.end || 'مستمر'), () => go(groupPage, m.g), 'users'))
-        .join('') +
-      '</section>' +
-      wrap(
-        can('report')
-          ? btn('تقرير', () => reportStudent(id), 'file-text') +
-              btn('رسالة', () => message(s), 'message-circle')
-          : '',
-        can('pay') ? btn('تحصيل', () => payment(id, gs[0]?.g), 'wallet') : '',
-        finance
-          ? btn('اشتراك', () => subscribe(id, gs), 'plus') + btn('السعر والخصم', () => discount(s))
-          : '',
-      ) +
-      (finance
-        ? '<section>المستحق المتبقي • ' +
-          fmt(balance.debt) +
-          '<br>المحفظة • ' +
-          fmt(balance.wallet) +
-          '</section>'
-        : '') +
-      (finance ? personal('sub', id).map(subTile).join('') : '')
-  if (title === 'الحضور')
-    body = table(
-      ['التاريخ', 'الحالة', 'تأخير'],
-      personal('attendance', id)
-        .filter((a) => !get('lesson', a.l)?.cancel)
-        .map((a) => [a.date, statuses[a.state], a.late]),
-    )
-  if (title === 'الحساب') body = entries(personal('entry', id), 'كشف الطالب')
+  if (staff) {
+    if (personal('order', id).length) names.push('المذكرات')
+    if (personal('pass', id).length) names.push('التعويضات')
+    names.push('الملاحظات')
+    if (owner()) names.push('التغييرات')
+  }
+  const title = names[k]
+  let body = ''
+  if (!k) body = overview(s, ms, now)
+  if (title === 'الحضور') body = attendanceHistory(id)
+  if (title === 'الحساب') body = studentAccount(s, now)
   if (title === 'الملاحظات')
     body =
-      '<section>' +
-      e(s.note) +
-      '</section>' +
+      primary('ملاحظة', () => note(id), 'pencil') +
+      (s.note ? '<section><small>ملاحظات داخلية</small>' + e(s.note) + '</section>' : '') +
       personal('note', id)
+        .slice()
+        .reverse()
         .map(
           (n) =>
-            '<section>' +
+            '<section><small>' +
+            e(dayLabel(n.date)) +
+            '</small>' +
             e(n.text) +
             (n.file
               ? '<audio controls style="max-width:100%" src="data:' +
@@ -1960,13 +2514,13 @@ function profile(id, k = 0) {
               : '') +
             '</section>',
         )
-        .join('') +
-      primary('ملاحظة', () => note(id))
+        .join('')
   if (title === 'التغييرات')
     body = table(
       ['الحدث', 'التاريخ'],
       all('log')
         .filter((x) => x.refs.some((r) => r.includes(id)))
+        .reverse()
         .map((r) => [r.label, r.at.slice(0, 10)]),
     )
   if (title === 'التعويضات') body = passes(id)
@@ -1976,24 +2530,250 @@ function profile(id, k = 0) {
       personal('order', id).map((r) => [get('product', r.product).name, r.status]),
     )
   if (['الواجبات', 'الامتحانات', 'الأداء'].includes(title)) body = academic(id, title)
+  if (title === 'الأداء') body += scoreHistory(id)
   return (
     '<h2>' +
     e(s.name) +
-    '</h2>' +
-    badge('كود ' + s.code) +
+    '</h2><section class="pupil"><div class="row">' +
+    (s.photo
+      ? '<img alt="صورة الطالب" class="portrait" src="' + e(s.photo) + '">'
+      : '<span class="ic">' + ic('user-round') + '</span>') +
+    '<div class="grow"><strong>' +
+    e([s.grade, s.school].filter(Boolean).join(' • ') || s.name) +
+    '</strong><small>' +
+    e('كود ' + s.code) +
+    '</small></div>' +
+    (edit ? btn('تعديل', () => studentForm(null, s), 'pencil', 'link') : '') +
+    '</div></section>' +
     tabs(names, k, (i) => replace(profile, id, i)) +
-    (!k ? scoreHistory(id) : '') +
     body
   )
 }
-function subscribe(s, ms) {
+function overview(s, ms, now) {
+  const id = s.id,
+    finance = can('finance'),
+    staff = !self(),
+    edit = staff && can('roster'),
+    month = day().slice(0, 7),
+    seen = personal('attendance', id).filter(
+      (x) => x.state && x.date.slice(0, 7) === month && !get('lesson', x.l)?.cancel,
+    ),
+    total = finance ? owedTotal(id) : 0,
+    balance = finance ? b.balance(id) : null,
+    kin = staff && can('roster') ? siblingsOf(s) : [],
+    subs = finance
+      ? personal('sub', id)
+          .slice()
+          .sort((x, y) => y.start.localeCompare(x.start))
+      : [],
+    current = subs.filter((x) => x.end >= day() && !x.transferredTo),
+    past = subs.filter((x) => !current.includes(x))
+  const people = edit
+    ? [
+        s.phone &&
+          !(s.parents || []).some((p) => p.phone === s.phone) && [
+            'ولي الأمر',
+            s.phone,
+            () => studentForm(null, s),
+          ],
+        ...(s.parents || []).map((p, i) => [
+          p.name + (p.relation ? ' • ' + p.relation : ''),
+          p.phone,
+          () => guardian(s, i),
+        ]),
+        s.studentPhone && ['الطالب', s.studentPhone, () => studentForm(null, s)],
+      ].filter(Boolean)
+    : []
+  return (
+    (staff
+      ? quick([
+          reachable(s) && ['phone', 'اتصال', () => call(s)],
+          can('report') && ['message-circle', 'رسالة', () => message(s)],
+          can('pay') && ['wallet', 'تحصيل', () => payment(id, now[0]?.g)],
+          can('report') && ['file-text', 'تقرير', () => reportStudent(id)],
+        ])
+      : '') +
+    (finance
+      ? '<section class="owed"><div class="row"><span class="grow">' +
+        (total ? 'المستحق عليه' : 'مفيش عليه فلوس') +
+        '</span>' +
+        (total ? '<b>' + e(fmt(total)) + '</b>' : '') +
+        '</div>' +
+        (total ? '<small>' + e(dueSummary(b.owed(id)).join(' • ')) + '</small>' : '') +
+        (balance.debt < 0 ? '<small>له رصيد زيادة ' + e(fmt(-balance.debt)) + '</small>' : '') +
+        (balance.wallet > 0 ? '<small>في المحفظة ' + e(fmt(balance.wallet)) + '</small>' : '') +
+        '</section>'
+      : '') +
+    (seen.length
+      ? '<section><div class="row"><span class="grow">حضور الشهر ده</span><b>' +
+        e(seen.filter((x) => attending(x.state)).length + ' من ' + seen.length) +
+        '</b></div>' +
+        meter((100 * seen.filter((x) => attending(x.state)).length) / seen.length) +
+        '</section>'
+      : '') +
+    head('المجموعات') +
+    (box(
+      ms
+        .slice()
+        .sort((x, y) => y.start.localeCompare(x.start))
+        .map((m) =>
+          tile(
+            gname(m.g),
+            m.end
+              ? (m.end > day() ? 'لحد ' : 'انتهت ') + dayLabel(m.end)
+              : m.start > day()
+                ? 'هيبدأ ' + dayLabel(m.start)
+                : groupTimes(m.g) || 'من ' + dayLabel(m.start),
+            () => go(groupPage, m.g),
+            'users',
+          ),
+        ),
+    ) || empty('مش في أي مجموعة')) +
+    (current.length ? head('الاشتراك') + box(current.map(subTile)) : '') +
+    (people.length || edit
+      ? head('التواصل', edit ? btn('ولي أمر', () => guardian(s), 'plus', 'link') : '') +
+        people
+          .map(
+            ([name, phone, fn]) =>
+              '<div class="person">' +
+              tile(name, phone, fn, 'user-round') +
+              icon('phone', 'اتصال ' + name, () => dial(phone)) +
+              icon('message-circle', 'واتساب ' + name, () =>
+                toWhatsApp(phone, 'السلام عليكم، بخصوص ' + s.name + '\n' + cfg().name),
+              ) +
+              '</div>',
+          )
+          .join('') +
+        (people.length ? '' : empty('ضيف رقم ولي الأمر علشان تقدر تتواصل معاه'))
+      : '') +
+    (kin.length
+      ? head('إخوة أو نفس الرقم') +
+        box(
+          kin.map((x) =>
+            tile(
+              x.name,
+              [x.code, x.grade].filter(Boolean).join(' • '),
+              () => go(profile, x.id),
+              'users',
+              edit && !(s.family && x.family === s.family) ? badge('مش مربوطين') : '',
+            ),
+          ),
+        ) +
+        (edit && kin.some((x) => !(s.family && x.family === s.family))
+          ? btn('اربطهم كأسرة واحدة', () => linkFamily(s, kin), 'users', 'soft full')
+          : '')
+      : '') +
+    (staff
+      ? head('إجراءات تانية') +
+        tools([
+          finance && ['calendar-plus', 'اشتراك', () => subscribe(id, now)],
+          finance && ['banknote', 'السعر والخصم', () => discount(s)],
+          finance && ['receipt', 'رسوم', () => charge(id)],
+          can('finance') && cfg().stock !== false && ['package', 'مذكرة', () => order(id)],
+          edit && ['refresh-cw', 'نقل أو إيقاف', () => transfer(s, now)],
+          edit && ['id-card', 'كارنيه', () => cards([s])],
+          can('attend') && ['pencil', 'ملاحظة', () => note(id)],
+          owner() && ['database', 'أرشفة', () => archiveOne(s)],
+        ])
+      : '') +
+    (past.length
+      ? '<details class="more"><summary>اشتراكات سابقة • ' +
+        past.length +
+        '</summary>' +
+        box(past.map(subTile)) +
+        '</details>'
+      : '')
+  )
+}
+function attendanceHistory(id) {
+  const rows = personal('attendance', id)
+    .filter((a) => a.state && !get('lesson', a.l)?.cancel)
+    .sort((x, y) => y.date.localeCompare(x.date))
+  if (!rows.length) return empty('لسه مفيش حضور متسجل')
+  const n = (k) => rows.filter((x) => x.state === k).length
+  return (
+    '<div class="counts">' +
+    [1, 2, 3, 4]
+      .filter((k) => n(k) || k === 1 || k === 3)
+      .map((k) => '<div class="st' + k + '"><b>' + n(k) + '</b><small>' + statuses[k] + '</small></div>')
+      .join('') +
+    '</div>' +
+    table(
+      ['التاريخ', 'الحصة', 'الحالة'],
+      rows.map((a) => [
+        fullDay(a.date),
+        [gname(a.g), get('lesson', a.l)?.topic].filter(Boolean).join(' • '),
+        statuses[a.state] +
+          (a.state === 2 && a.late ? ' • ' + a.late + ' دقيقة' : '') +
+          (a.free ? ' • من غير خصم' : ''),
+      ]),
+    )
+  )
+}
+function studentAccount(s, now) {
+  const total = owedTotal(s.id),
+    due = b.owed(s.id)
+  return (
+    '<section class="owed"><div class="row"><span class="grow">' +
+    (total ? 'المستحق عليه' : 'مفيش عليه فلوس') +
+    '</span>' +
+    (total ? '<b>' + e(fmt(total)) + '</b>' : '') +
+    '</div>' +
+    due
+      .map(
+        (x) =>
+          '<div class="row"><small class="grow">' +
+          e(dueName(x)) +
+          '</small><small>' +
+          e(fmt(x.left)) +
+          '</small></div>',
+      )
+      .join('') +
+    '</section>' +
+    wrap(
+      can('pay') ? btn('تحصيل', () => payment(s.id, now[0]?.g), 'wallet', 'primary') : '',
+      total && can('report') ? btn('تذكير', () => remind(s), 'message-circle') : '',
+      btn('رسوم', () => charge(s.id), 'receipt'),
+    ) +
+    entries(personal('entry', s.id), 'كشف الطالب').replace('<h2>', '<h3>').replace('</h2>', '</h3>')
+  )
+}
+// Same phone is only a hint. The teacher confirms who belongs to the family.
+function linkFamily(s, kin) {
+  form(
+    'ربط الإخوة',
+    kin.map((x, i) => ['s' + i, x.name + ' • ' + x.code, 'check', true]),
+    (v) => {
+      const picked = kin.filter((x, i) => v['s' + i])
+      check(picked.length, 'اختر أخ واحد على الأقل')
+      const family = s.family || picked.find((x) => x.family)?.family || 'F' + s.code
+      b.commit(
+        'roster',
+        [s, ...picked].map((x) => ({ ...x, family })),
+        'ربط إخوة',
+      )
+      toast('اتربطوا كأسرة واحدة')
+    },
+    'ربط',
+    hint('الربط بيسهّل دفع الإخوة مع بعض والاشتراك العائلي، وكل طالب بيفضل له ملفه وحسابه.'),
+  )
+}
+function subscribe(s, ms, then, from = day()) {
+  check(ms.length, 'ضيف الطالب لمجموعة الأول')
+  const lasts = (g) => {
+    const group = get('group', g),
+      week = weeklySlots(g).length
+    return group.plan === 'باقة' && week ? Math.ceil(group.count / week) * 7 + 13 : 30
+  }
   form(
     'اشتراك جديد',
     [
       ['g', 'المجموعة', ms.map((m) => [m.g, gname(m.g)]), null, true],
-      ['start', 'البداية', 'date', day(), true],
-      ['end', 'النهاية', 'date', addDays(day(), 30), true],
-      ['due', 'الاستحقاق', 'date', day()],
+      ['price', '<p id="subPrice" class="hint"></p>', 'html'],
+      ['start', 'البداية', 'date', from, true],
+      ['end', 'النهاية', 'date', addDays(from, lasts(ms[0].g)), true],
+      ['more', 'سماح وترحيل وتجديد تلقائي', 'more'],
+      ['due', 'الاستحقاق', 'date', from],
       ['grace', 'السماح بالأيام', 'int', 0],
       ['carry', 'ترحيل حصص الباقة عند التجديد', 'check'],
       owner() && ['auto', 'تجديد تلقائي عند فتح المالك للدفتر بعد انتهاء الدورة', 'check'],
@@ -2023,7 +2803,10 @@ function subscribe(s, ms) {
             form(
               'اشتراك الأسرة',
               [],
-              () => b.subscribe(s, v.g, v.start, v.end, v),
+              () => {
+                b.subscribe(s, v.g, v.start, v.end, v)
+                return then?.()
+              },
               'اعتماد الاشتراك',
               '<p>الإجمالي بعد شروط الطالب الأول • ' +
                 fmt(total) +
@@ -2042,175 +2825,405 @@ function subscribe(s, ms) {
         sname(s) +
           ' • ' +
           g.plan +
+          (g.plan === 'باقة' ? ' • ' + g.count + ' حصة' : '') +
           ' • ' +
           fmt(quote(g, get('student', s), v.start)) +
           ' • ' +
           v.start +
           ' — ' +
           v.end,
-        () => b.subscribe(s, v.g, v.start, v.end, v),
+        () => {
+          b.subscribe(s, v.g, v.start, v.end, v)
+          return then?.()
+        },
       )
     },
     'مراجعة',
   )
+  const show = () => {
+    const g = get('group', fieldOf('g').value)
+    $('#subPrice').textContent =
+      g.plan +
+      (g.plan === 'باقة' ? ' • ' + g.count + ' حصة' : '') +
+      ' • ' +
+      fmt(quote(g, get('student', s), fieldOf('start').value || day()))
+  }
+  fieldOf('g').onchange = () => {
+    fieldOf('end').value = addDays(fieldOf('start').value || day(), lasts(fieldOf('g').value))
+    show()
+  }
+  show()
 }
 function subTile(x) {
+  const done = get('log', 'renew-' + x.id) || get('log', 'family-' + x.familyId)
   return tile(
-    sname(x.s),
-    gname(x.g) + (x.transferredTo ? ' • تم نقل الحصص في ' + x.transferredOn : ' • حتى ' + x.end),
+    x.plan.plan + (x.plan.plan === 'شهري' ? ' ' + monthName(x.start.slice(0, 7)) : ''),
+    [
+      gname(x.g),
+      x.transferredTo
+        ? 'تم نقل الحصص ' + dayLabel(x.transferredOn)
+        : 'من ' + shortDate(x.start) + ' حتى ' + shortDate(x.end),
+      x.freeze >= day() && 'مجمّد',
+    ]
+      .filter(Boolean)
+      .join(' • '),
     () =>
-      form(
-        'تجميد الاشتراك',
-        [['freeze', 'مجمّد حتى • امسح للتفعيل', 'date', x.freeze]],
-        (v) => b.commit('finance', [{ ...x, ...v }], 'تجميد'),
-        'حفظ',
-        !x.transferredTo && !get('log', 'renew-' + x.id) && !get('log', 'family-' + x.familyId)
-          ? wrap(
-              btn(
-                'تجديد بنفس الشروط',
-                () =>
-                  confirmDo(
-                    'تجديد',
-                    addDays(x.end, 1) +
-                      ' • ' +
-                      (x.familyId
-                        ? 'كل الأسرة ' +
-                          fmt(
-                            sum(
-                              all('sub').filter((t) => t.familyId === x.familyId),
-                              'share',
-                            ),
-                          )
-                        : fmt(quote(x.plan, get('student', x.s), addDays(x.end, 1)))),
-                    () => b.renew(x.id),
-                  ),
-                'refresh-cw',
-              ),
-              owner() && x.auto
-                ? btn('إلغاء التلقائي', () => {
-                    b.commit('owner', [{ ...x, auto: false }], 'تعطيل تجديد')
-                    refresh()
-                  })
-                : '',
-            )
-          : ' ',
-      ),
+      menu(sname(x.s) + ' • ' + x.plan.plan, 'من ' + dayLabel(x.start) + ' حتى ' + dayLabel(x.end), [
+        !x.transferredTo && !done && ['تجديد', () => renewSheet(x), 'refresh-cw', 'primary full'],
+        ['تجميد أو تفعيل', () => freezeSheet(x), 'clock-3'],
+        owner() &&
+          x.auto && [
+            'إلغاء التجديد التلقائي',
+            () => {
+              b.commit('owner', [{ ...x, auto: false }], 'تعطيل تجديد')
+              refresh()
+            },
+            'x',
+          ],
+      ]),
     'calendar-clock',
-    badge(x.plan.plan === 'باقة' ? b.remaining(x) + ' حصة' : x.plan.plan),
+    badge(x.plan.plan === 'باقة' ? 'باقي ' + b.remaining(x) + ' حصة' : done ? 'اتجدد' : fmt(x.share)),
   )
 }
 function subList() {
+  b.require('finance')
+  const rows = renewals(),
+    ready = rows.filter((x) => x.sub && !x.sub.familyId && ['used', 'over'].includes(x.state))
   return (
-    all('sub')
-      .filter(
-        (x) =>
-          can('finance', x.g) &&
-          !x.transferredTo &&
-          !get('log', 'renew-' + x.id) &&
-          !get('log', 'family-' + x.familyId) &&
-          x.end >= day() &&
-          (x.end <= addDays(day(), 7) || (x.plan.plan === 'باقة' && b.remaining(x) <= 1)),
-      )
-      .map(subTile)
-      .join('') || empty('لا اشتراكات قريبة الانتهاء')
+    '<h2>اشتراكات محتاجة تجديد</h2>' +
+    (ready.length > 1
+      ? primary('جدّد لـ ' + ready.length + ' مرة واحدة', () => renewMany(ready), 'refresh-cw')
+      : '') +
+    (box(
+      rows.map((x) =>
+        recordTile(
+          x.student,
+          x.student.name,
+          gname(x.g) + (x.sub ? ' • حتى ' + dayLabel(x.sub.end) : ''),
+          () => (x.sub ? renewSheet(x.sub) : subscribe(x.student.id, [{ g: x.g }])),
+          x.sub ? 'refresh-cw' : 'plus',
+          badge(renewalNames[x.state] + (x.state === 'few' ? ' ' + x.left : '')),
+          ['used', 'over', 'none'].includes(x.state) ? 'gold' : '',
+        ),
+      ),
+    ) || empty('كل الاشتراكات شغالة')) +
+    hint('اضغط على الطالب علشان تجدد له وتحصّل في نفس الوقت.')
   )
 }
 function start(g) {
-  const begin = (id) => {
-    let open = lessons().find((l) => l.g === id && l.started && !l.closed)
-    if (open) return go(session, open.id)
-    let proposed = lessons().find((l) => l.g === id && l.date === day() && !l.closed)
-    if (proposed) {
-      b.commit('attend', [{ ...proposed, started: Date.now() }], 'بدء حصة')
-      return go(session, proposed.id)
-    }
-    let l = b.schedule(b.lesson(id, day(), now(), { started: Date.now() }))
-    b.commit('attend', [l], 'بدء حصة')
+  const run = (l) => {
+    b.commit('attend', [{ ...l, started: Date.now() }], 'بدء حصة')
     go(session, l.id)
   }
-  if (g) begin(g)
-  else form('بدء حصة', [['g', 'المجموعة', options(groups()), null, true]], (v) => begin(v.g), 'بدء')
+  const begin = (id) => {
+    const open = lessons().find((l) => l.g === id && l.started && !l.closed)
+    if (open) return go(session, open.id)
+    const planned = lessons().find((l) => l.g === id && l.date === day() && !l.closed)
+    if (planned) return run(planned)
+    const extra = b.lesson(id, day(), now())
+    try {
+      b.schedule(extra)
+    } catch (err) {
+      return confirmDo(
+        'فيه ميعاد قريب',
+        err.message + ' — تقدر تبدأ الحصة برضه لو الميعادين مش هيتعارضوا فعلًا.',
+        () => run(extra),
+        'ابدأ برضه',
+      )
+    }
+    run(extra)
+  }
+  const list = groups()
+  if (g) return begin(g)
+  if (list.length === 1) return begin(list[0].id)
+  menu(
+    'حصة جديدة',
+    'اختار المجموعة وابدأ الحضور على طول.',
+    list.map((x) => [groupLabel(x), () => begin(x.id), 'users']),
+  )
 }
 function openLesson(l) {
   if (self() || !can('attend'))
-    return go(
-      () =>
-        '<h2>' +
-        e(gname(l.g)) +
-        '</h2><section>' +
-        e([l.date, l.time, l.topic, l.branch, l.room].join(' • ')) +
-        '</section>',
+    return menu(
+      gname(l.g),
+      [dayLabel(l.date), hourLabel(l.time), l.topic, l.branch, l.room && 'قاعة ' + l.room]
+        .filter(Boolean)
+        .join(' • '),
+      [],
     )
-  if (!l.started && l.date === day()) {
-    b.commit('attend', [{ ...l, started: Date.now() }], 'بدء حصة')
-    return go(session, l.id)
-  }
-  if (!l.started)
-    return confirmDo(
-      'بدء الحصة',
-      gname(l.g) + ' • ' + l.date + ' ' + l.time,
-      () => {
-        b.commit('attend', [{ ...l, started: Date.now() }], 'بدء حصة')
-        go(session, l.id)
-      },
-      'ابدأ الحصة',
-    )
-  go(session, l.id)
+  if (l.started || l.closed) return go(session, l.id)
+  lessonSheet(l)
 }
-let undoBatch,
-  filter = -1
+let undoBatch
 const att = (l, s) => get('attendance', l + '_' + s)
 function roster(l) {
-  let ids = new Set([
+  const ids = new Set([
     ...members(l.g, l.date).map((x) => x.id),
     ...all('attendance', 'l', l.id).map((a) => a.s),
     ...all('pass')
       .filter((p) => p.booked === l.id)
       .map((p) => p.s),
   ])
-  return [...ids].map((id) => get('student', id)).filter(Boolean)
+  return [...ids]
+    .map((id) => get('student', id))
+    .filter(Boolean)
+    .sort(byName)
 }
 function mark(l, s, state, out = false, extra = {}) {
-  let q = $('#q')?.value,
-    y = scrollY
-  b.mark(l, [{ s, state, out, makeup: all('pass', 's', s).find((x) => x.booked === l)?.id, ...extra }])
-  if (dlg.open) dlg.close()
-  render(y, q, searchData?.limit)
+  const q = $('#q')?.value,
+    y = scrollY,
+    limit = searchData?.limit
+  const save = (more = {}) => {
+    b.mark(l, [{ s, state, out, makeup: passFor(l, s), ...extra, ...more }])
+    if (dlg.open) dlg.close()
+    render(y, q, limit)
+  }
+  try {
+    save()
+  } catch (err) {
+    if (!planStop(err.message)) throw err
+    stoppedSheet(get('lesson', l), s, err.message, save)
+  }
+}
+const passFor = (l, s) => all('pass', 's', s).find((x) => x.booked === l)?.id
+// Why an attendance mark could not be charged, in words that are safe to show in class.
+const stopText = {
+  [stops.none]: 'محتاج اشتراك',
+  [stops.used]: 'خلصت الحصص',
+  [stops.cycle]: 'خلصت الحصص',
+  [stops.frozen]: 'الاشتراك متجمد',
+  [stops.limit]: 'راجع حسابه',
+}
+const planStop = (message) => stopText[message] || ''
+function whyStopped(l, s) {
+  try {
+    b.marking(l.id, [{ s, state: 1, makeup: passFor(l.id, s) }])
+    return ''
+  } catch (err) {
+    return err.message
+  }
+}
+// The student is never skipped or charged silently: the teacher decides.
+function stoppedSheet(l, s, reason, save) {
+  const finance = can('finance', l.g),
+    sub = all('sub', 's', s)
+      .filter((x) => x.g === l.g && !x.transferredTo)
+      .sort((x, y) => y.start.localeCompare(x.start))[0],
+    lapsed = [stops.none, stops.used, stops.cycle].includes(reason)
+  const then = () => {
+    try {
+      save()
+    } catch (err) {
+      refresh()
+      toast(err.message)
+    }
+  }
+  menu(sname(s), planStop(reason), [
+    finance &&
+      lapsed &&
+      sub &&
+      sub.start <= l.date && [
+        'جدّد وسجّل حضوره',
+        () => renewSheet(sub, then, l.date),
+        'refresh-cw',
+        'primary full',
+      ],
+    finance &&
+      lapsed &&
+      !sub && [
+        'اعمل اشتراك وسجّل حضوره',
+        () => subscribe(s, [{ g: l.g }], then, l.date),
+        'plus',
+        'primary full',
+      ],
+    finance &&
+      reason === stops.frozen && [
+        'فك التجميد وسجّله',
+        () => {
+          b.commit('finance', [{ ...sub, freeze: null }], 'تفعيل الاشتراك')
+          then()
+        },
+        'clock-3',
+        'primary full',
+      ],
+    reason === stops.limit &&
+      can('pay') && ['تحصيل', () => payment(s, l.g, l.id, true), 'wallet', 'primary full'],
+    ['سجّله من غير خصم', () => save({ free: true }), 'user-check'],
+    ['ملف الطالب', () => go(profile, s), 'user-round'],
+  ])
+}
+function markRest(l, rows) {
+  const stuck = rows.filter((s) => planStop(whyStopped(l, s.id))),
+    able = rows.filter((s) => !stuck.includes(s))
+  const show = () => replace(session, l.id, 0)
+  if (!able.length) {
+    show()
+    return toast('الباقيين محتاجين تجديد. اضغط «حاضر» على كل واحد واختار.')
+  }
+  confirmDo(
+    'حضور جماعي',
+    'تسجيل ' +
+      able.length +
+      ' طالبًا دون تعديل الحالات الأخرى' +
+      (stuck.length ? ' • ومحتاج تجديد الأول: ' + stuck.map((s) => s.name).join('، ') : ''),
+    () => markMany(l, able, 1, stuck.length ? show : null),
+    'تسجيل الحضور',
+  )
+}
+function markMany(l, rows, state, then) {
+  b.mark(
+    l.id,
+    rows.map((s) => ({ s: s.id, state, makeup: passFor(l.id, s.id) })),
+  )
+  undoBatch = { id: l.id, items: rows.map((s) => att(l.id, s.id)) }
+  then?.()
+}
+const sinceStart = (l) => Math.max(0, Math.floor((Date.now() - l.started) / 60000)) + ' دقيقة'
+const nextLesson = (g, but) =>
+  lessons().find((x) => x.g === g && x.id !== but && !x.started && x.date > day())
+const fullDay = (d) => weekNames()[weekday(d)] + ' ' + shortDate(d)
+let scoreButtons = true
+const scoring = () => (owner() ? cfg().scoring !== false : scoreButtons)
+function lessonTools(l, un, here) {
+  const untouched =
+    !all('attendance', 'l', l.id).some((x) => x.state) && !all('entry', 'l', l.id).length && can('teach', l.g)
+  menu('أدوات الحصة', '', [
+    un.length > 1 && ['تحديد طلاب', () => markSome(l, un), 'list-checks'],
+    can('teach', l.g) && ['الدرس والواجب', () => go(homework, l.g, l.id), 'notebook-pen'],
+    can('pay', l.g) && ['تحصيل الحصة', () => go(lessonCash, l.id), 'wallet'],
+    ['المقاعد', () => go(seats, l.id), 'layout-grid'],
+    ['اختيار عشوائي', () => pick(l, here), 'star'],
+    ['طالب زائر', () => visitor(l), 'user-plus'],
+    can('finance') && ['مصروف', () => expense(l), 'banknote'],
+    can('teach', l.g) && [
+      scoring() ? 'إخفاء أزرار التقييم' : 'إظهار أزرار التقييم',
+      () => {
+        if (owner()) b.commit('owner', [{ ...cfg(), scoring: !scoring() }], 'أزرار التقييم')
+        else scoreButtons = !scoreButtons
+        refresh()
+      },
+      'pencil',
+    ],
+    untouched && [
+      'رجوع عن بدء الحصة',
+      () => {
+        // An unplanned lesson leaves nothing behind; a planned one returns to the timetable.
+        b.commit(
+          'teach',
+          [l.series ? { ...l, started: null } : { ...l, cancel: true, cancelReason: 'بدأت بالخطأ' }],
+          'رجوع عن بدء حصة',
+        )
+        back()
+      },
+      'rotate-ccw',
+    ],
+    can('teach', l.g) && ['إلغاء الحصة', () => cancelLesson(l), 'calendar-off'],
+  ])
+}
+function markSome(l, un) {
+  form(
+    'تسجيل محدد',
+    [
+      ['state', 'الحالة', statuses.slice(1).map((x, i) => [i + 1, x])],
+      ...un.map((s, i) => ['s' + i, s.name + ' • ' + s.code, 'check']),
+    ],
+    (v) => {
+      const picked = un.filter((s, i) => v['s' + i])
+      check(picked.length, 'اختر طالبًا لم يُسجّل بعد')
+      const stuck = +v.state < 3 ? picked.filter((s) => planStop(whyStopped(l, s.id))) : []
+      check(!stuck.length, 'محتاجين تجديد الأول: ' + stuck.map((s) => s.name).join('، '))
+      markMany(l, picked, +v.state)
+    },
+    'تسجيل',
+  )
+}
+const lessonTopic = (l) =>
+  form('عنوان الدرس', [['topic', 'الدرس', 'text', l.topic]], (v) =>
+    b.commit('teach', [{ ...get('lesson', l.id), ...v }], 'درس'),
+  )
+// One text for the parents' chat: counts only, never a name, a mark or an amount.
+function lessonText(l, a) {
+  const states = a.map((s) => att(l.id, s.id)?.state || 0).filter(Boolean),
+    next = nextLesson(l.g, l.id)
+  return [
+    'حصة ' + gname(l.g) + ' • ' + fullDay(l.date),
+    l.topic && 'الدرس: ' + l.topic,
+    ...all('hw', 'g', l.g)
+      .filter((x) => x.l === l.id)
+      .map((x) => 'الواجب: ' + x.name + ' • التسليم ' + fullDay(x.due)),
+    states.length && 'الحضور: ' + states.filter(attending).length + ' من ' + states.length,
+    next && 'الحصة الجاية: ' + fullDay(next.date) + ' الساعة ' + hourLabel(next.time),
+    cfg().name,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+function missedLine(s, l) {
+  const rows = all('attendance', 's', s)
+    .filter((x) => x.g === l.g && x.state && x.date <= l.date && !get('lesson', x.l)?.cancel)
+    .sort((x, y) => y.date.localeCompare(x.date))
+  const run = rows.findIndex((x) => x.state < 3),
+    n = run < 0 ? rows.length : run
+  return n > 1 ? 'غاب آخر ' + n + ' حصص' : 'أول غياب له من فترة'
+}
+function lessonCash(id) {
+  const l = get('lesson', id)
+  b.require('pay', l.g)
+  const here = roster(l).filter((s) => attending(att(id, s.id)?.state)),
+    late = here.filter((s) => owedTotal(s.id)),
+    got = all('entry', 'l', id).filter((x) => x.cash > 0)
+  return (
+    '<h2>تحصيل الحصة</h2>' +
+    hint([gname(l.g), dayLabel(l.date), hourLabel(l.time)].join(' • ')) +
+    '<div class="grid"><section class="figure"><small>اتحصّل في الحصة</small><b>' +
+    e(fmt(sum(got, 'cash'))) +
+    '</b></section><section class="figure"><small>باقي على الحاضرين</small><b>' +
+    e(fmt(late.reduce((n, s) => n + owedTotal(s.id), 0))) +
+    '</b></section></div>' +
+    (box(
+      late.map((s) =>
+        recordTile(
+          s,
+          s.name,
+          dueSummary(b.owed(s.id)).join(' • '),
+          () => payment(s.id, l.g, id, true),
+          'user-round',
+          '<b class="amount">' + e(fmt(owedTotal(s.id))) + '</b>',
+        ),
+      ),
+    ) || empty(here.length ? 'كل الحاضرين مسددين' : 'سجّل الحضور الأول')) +
+    btn('تحصيل من طالب تاني', () => payment('', l.g, id, true), 'wallet', 'soft full')
+  )
 }
 function session(id, mode = -1) {
-  let l = get('lesson', id)
+  const l = get('lesson', id)
   b.require('attend', l.g)
-  let a = roster(l),
+  const a = roster(l),
     state = (s) => att(id, s.id)?.state || 0,
     un = a.filter((s) => !state(s)),
-    here = a.filter((s) => attending(state(s)))
-  let html =
-    '<h2>' + e(gname(l.g)) + '</h2><small>' + e(l.date + ' • ' + l.time) + ' <bdi id="timer"></bdi></small>'
-  if (!l.closed)
-    timer = setInterval(() => {
-      let t = $('#timer')
-      if (t) t.textContent = Math.floor((Date.now() - l.started) / 60000) + ' دقيقة'
-    }, 1000)
-  const filters = ['الكل', ...statuses].map((name, k) => [
-    k - 1,
-    name + ' • ' + (k ? a.filter((s) => state(s) === k - 1).length : a.length),
-  ])
-  html =
-    '<div class="rosterHead">' +
-    html +
-    '<div class="row"><div class="grow"><strong>' +
+    here = a.filter((s) => attending(state(s))),
+    live = l.date === day() && l.started && !l.closed
+  const lead =
+    '<h2>' +
+    e(gname(l.g)) +
+    '</h2><div class="rosterHead"><div class="row"><small class="grow">' +
+    e(
+      [dayLabel(l.date), hourLabel(l.time), l.topic, l.room && 'قاعة ' + l.room, l.closed && 'انتهت']
+        .filter(Boolean)
+        .join(' • '),
+    ) +
+    '</small>' +
+    (live ? '<bdi id="timer">' + sinceStart(l) + '</bdi>' : '') +
+    '</div><div class="row"><strong>' +
     here.length +
     ' حاضر من ' +
     a.length +
-    '</strong><div class="track"><i style="width:' +
+    '</strong><div class="grow"><div class="track"><i style="width:' +
     Math.round((here.length * 100) / (a.length || 1)) +
-    '%"></i></div></div>' +
-    '<select aria-label="فلترة الحضور" id="rosterFilter">' +
-    opt(filters, mode) +
-    '</select></div></div>'
+    '%"></i></div></div></div></div>'
   if (l.closed)
     return (
-      html +
+      lead +
       summary(l, a) +
       (owner()
         ? btn(
@@ -2224,128 +3237,100 @@ function session(id, mode = -1) {
           )
         : '')
     )
-  html +=
-    '<div class="classbar">' +
-    btn('إنهاء الحصة', () => go(review, id), '', 'primary') +
-    btn(
-      'حضور الباقي (' + un.length + ')',
-      () => {
-        check(un.length, 'تم تسجيل الجميع')
-        confirmDo('حضور جماعي', 'تسجيل ' + un.length + ' طالبًا دون تعديل الحالات الأخرى', () => {
-          b.mark(
-            id,
-            un.map((s) => ({
-              s: s.id,
-              state: 1,
-              makeup: all('pass', 's', s.id).find((p) => p.booked === id)?.id,
-            })),
-          )
-          undoBatch = { id, items: un.map((s) => att(id, s.id)) }
-        })
-      },
-      'check',
-    ) +
-    btn(
-      'أدوات',
-      () => {
-        let box = $('#tools')
-        box.hidden = !box.hidden
-      },
-      '',
-      'soft',
-    ) +
-    '</div>' +
-    wrap(
-      undoBatch?.id === id
-        ? btn(
-            'تراجع',
-            () => {
-              b.mark(
-                id,
-                undoBatch.items.filter((x) => att(id, x.s)?.op === x.op).map((x) => ({ s: x.s, state: 0 })),
-              )
-              undoBatch = null
-              refresh()
-            },
-            'rotate-ccw',
-          )
-        : '',
-    ) +
-    '<div id="tools" hidden>' +
-    wrap(
-      btn(
-        'تحديد طلاب',
-        () =>
-          form(
-            'تسجيل محدد',
-            [
-              ['state', 'الحالة', statuses.slice(1).map((x, i) => [i + 1, x])],
-              ...un.map((s, i) => ['s' + i, s.name + ' • ' + s.code, 'check']),
-            ],
-            (v) => {
-              let picked = un.filter((s, i) => v['s' + i])
-              check(picked.length, 'اختر طالبًا لم يُسجّل بعد')
-              confirmDo(
-                'تأكيد ' + statuses[+v.state],
-                picked.length + ' • ' + picked.map((s) => s.name).join('، '),
-                () => {
-                  b.mark(
-                    id,
-                    picked.map((s) => ({
-                      s: s.id,
-                      state: +v.state,
-                      makeup: all('pass', 's', s.id).find((p) => p.booked === id)?.id,
-                    })),
-                  )
-                  undoBatch = { id, items: picked.map((s) => att(id, s.id)) }
-                },
-              )
-            },
-            'معاينة',
-          ),
-        'users',
-      ),
-      btn('المقاعد', () => go(seats, id), 'layout-grid'),
-      btn('اختيار عشوائي', () => pick(l, here), 'star'),
-      btn('طالب زائر', () => visitor(l), 'user-plus'),
-      can('teach') ? btn('الدرس والواجب', () => go(homework, l.g, id), 'notebook-pen') : '',
-      can('finance') ? btn('مصروف', () => expense(l), 'banknote') : '',
-    ) +
-    '</div>'
+  if (live)
+    timer = setInterval(() => {
+      const t = $('#timer')
+      if (t) t.textContent = sinceStart(l)
+    }, 10000)
+  // Empty states are left out, so the filters stay on one line.
+  const filters = ['الكل', ...statuses]
+      .map((name, i) => ({ k: i - 1, name, n: i ? a.filter((s) => state(s) === i - 1).length : a.length }))
+      .filter((x) => x.k < 0 || x.n || x.k === mode),
+    undo = undoBatch?.id === id
   return (
-    html +
-    searchList(
-      a.filter((x) => mode < 0 || state(x) === mode),
-      (s) => {
-        let r = att(id, s.id),
-          i = state(s)
-        return rollCard(l, s, r, i)
-      },
-    )
+    lead +
+    '<div class="classbar">' +
+    (un.length
+      ? btn('حضور الباقي (' + un.length + ')', () => markRest(l, un), 'user-check', 'primary')
+      : '') +
+    btn('إنهاء الحصة', () => go(review, id), 'circle-check', un.length ? 'soft' : 'primary') +
+    btn('أدوات', () => lessonTools(l, un, here), 'ellipsis-vertical') +
+    '</div>' +
+    (undo
+      ? '<div class="undoBar"><span>' +
+        e('اتسجل ' + undoBatch.items.length + ' مرة واحدة') +
+        '</span>' +
+        btn(
+          'تراجع',
+          () => {
+            b.mark(
+              id,
+              undoBatch.items.filter((x) => att(id, x.s)?.op === x.op).map((x) => ({ s: x.s, state: 0 })),
+            )
+            undoBatch = null
+            refresh()
+          },
+          'rotate-ccw',
+          'link',
+        ) +
+        '</div>'
+      : '') +
+    (a.length
+      ? // One status for everybody needs no filter.
+        (filters.length > 2
+          ? tabs(
+              filters.map((x) => x.name + ' • ' + x.n),
+              filters.findIndex((x) => x.k === mode),
+              (i) => replace(session, id, filters[i].k),
+            )
+          : '') +
+        searchList(
+          a.filter((x) => mode < 0 || state(x) === mode),
+          (s) => rollCard(l, s, att(id, s.id), state(s)),
+        ) +
+        (a.length > 6 ? btn('إنهاء الحصة', () => go(review, id), 'circle-check', 'soft full') : '')
+      : empty('ضيف طلاب للمجموعة الأول') +
+        (can('roster', l.g)
+          ? wrap(
+              btn('طالب جديد', () => studentForm(l.g), 'user-plus', 'primary'),
+              btn('لصق قايمة أسماء', () => pasteStudents(l.g), 'clipboard-paste'),
+            )
+          : ''))
   )
 }
 function studentActions(l, s, r) {
-  form(
-    s.name,
-    [['state', 'الحالة', statuses.map((x, i) => [i, x]), r?.state || 0]],
-    (v) => mark(l.id, s.id, +v.state),
-    'حفظ',
-    wrap(
-      attending(r?.state) ? btn('انصراف', () => mark(l.id, s.id, r.state, true), 'clock-3') : '',
-      btn('ملاحظة', () => note(s.id, l.id)),
-      can('pay') ? btn('تحصيل', () => payment(s.id, l.g, l.id), 'receipt') : '',
-      can('finance') ? btn('تسليم مذكرة', () => order(s.id, l.id)) : '',
-      r?.state >= 3 ? btn('منح تعويض', () => givePass(l, s.id)) : '',
-      btn('مشاركة +١', () => {
+  const state = r?.state || 0
+  menu(s.name, [s.code, statuses[state], r?.free && 'من غير خصم'].filter(Boolean).join(' • '), [
+    attending(state) &&
+      !r.exit &&
+      l.date === day() && ['انصراف', () => mark(l.id, s.id, state, true), 'clock-3'],
+    state && ['إلغاء التسجيل', () => mark(l.id, s.id, 0), 'rotate-ccw'],
+    (r?.units || r?.fee) && [
+      'سجّله من غير خصم',
+      () => mark(l.id, s.id, state, false, { free: true }),
+      'user-check',
+    ],
+    r?.free && ['احسب الحصة عليه', () => mark(l.id, s.id, state, false, { free: false }), 'wallet'],
+    [
+      'مشاركة +١',
+      () => {
         b.commit(
           'attend',
           [{ t: 'participation', id: uid(), g: l.g, l: l.id, s: s.id, date: l.date }],
           'مشاركة',
         )
         refresh()
-      }),
-    ),
-  )
+        toast('اتسجلت مشاركة لـ ' + s.name)
+      },
+      'star',
+    ],
+    ['ملاحظة', () => note(s.id, l.id), 'pencil'],
+    can('pay') && ['تحصيل', () => payment(s.id, l.g, l.id, true), 'wallet'],
+    can('finance') && cfg().stock !== false && ['تسليم مذكرة', () => order(s.id, l.id), 'package'],
+    state >= 3 && ['منح تعويض', () => givePass(l, s.id), 'refresh-cw'],
+    reachable(s) && ['اتصال', () => call(s), 'phone'],
+    ['ملف الطالب', () => go(profile, s.id), 'user-round'],
+  ])
 }
 function pick(l, here) {
   check(here.length, 'سجّل الحضور أولًا')
@@ -2371,109 +3356,208 @@ function pick(l, here) {
   )
 }
 function visitor(l) {
+  const others = students().filter((s) => !roster(l).some((x) => x.id === s.id))
+  check(others.length, 'مفيش طلاب من مجموعات تانية')
   form(
-    'مراجعة طالب من خارج المجموعة',
-    [['s', 'الطالب', options(students().filter((s) => !roster(l).some((x) => x.id === s.id))), null, true]],
-    (v) =>
-      confirmDo(
-        'تجربة مجانية',
-        sname(v.s) + ' • لن يتغير تسجيل المجموعة',
-        () => mark(l.id, v.s, 1, false, { trial: true }),
-        'تأكيد الحضور',
-      ),
-    'مراجعة',
+    'طالب زائر',
+    [studentField('', others)],
+    (v) => mark(l.id, v.s, 1, false, { trial: true }),
+    'تأكيد الحضور',
+    hint('حصة تجربة من غير أي رسوم، والطالب بيفضل في مجموعته زي ما هو.'),
   )
 }
 function summary(l, a) {
-  let rows = all('entry', 'l', l.id),
-    t = totals(rows)
+  const state = (s) => att(l.id, s.id)?.state || 0,
+    absent = a.filter((s) => state(s) === 3),
+    rows = all('entry', 'l', l.id),
+    t = totals(rows),
+    got = rows.filter((r) => r.cash > 0),
+    marks = all('quick', 'g', l.g).filter((x) => x.l === l.id && quickValue(x))
+  const time = (v) =>
+    v
+      ? new Date(v).toLocaleTimeString(english() ? 'en-GB' : 'ar-EG', {
+          timeZone: l.tz,
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '—'
   return (
+    '<div class="counts">' +
+    [1, 2, 3, 4, 0]
+      .map((k) => [k, a.filter((s) => state(s) === k).length])
+      .filter(([k, n]) => n || k === 1 || k === 3)
+      .map(([k, n]) => '<div class="st' + k + '"><b>' + n + '</b><small>' + statuses[k] + '</small></div>')
+      .join('') +
+    '</div>' +
+    box(
+      can('teach', l.g) &&
+        tile(
+          l.topic ? 'الدرس: ' + l.topic : 'اكتب عنوان الدرس',
+          'بيظهر في الجدول وفي رسالة الجروب',
+          () => lessonTopic(l),
+          'book-open',
+        ),
+      can('teach', l.g) &&
+        tile(
+          'واجب الحصة',
+          all('hw', 'g', l.g)
+            .filter((x) => x.l === l.id)
+            .map((x) => x.name)
+            .join(' • ') || 'لسه مفيش واجب متسجل',
+          () => go(homework, l.g, l.id),
+          'notebook-pen',
+        ),
+      can('report', l.g) &&
+        tile(
+          'ملخص لجروب الأهالي',
+          'رسالة واحدة من غير أسماء ولا درجات',
+          () => announce(l.g, lessonText(l, a)),
+          'message-circle',
+        ),
+      can('pay', l.g) &&
+        tile('تحصيل الحصة', 'الحاضرين اللي عليهم فلوس', () => go(lessonCash, l.id), 'wallet'),
+    ) +
+    (absent.length
+      ? head('الغايبين • ' + absent.length) +
+        absent
+          .map(
+            (s) =>
+              '<div class="person">' +
+              recordTile(s, s.name, missedLine(s.id, l), () => go(profile, s.id, 1), 'user-round') +
+              callButton(s) +
+              (can('report', l.g) && recipients(s).length
+                ? icon('message-circle', 'رسالة غياب ' + s.name, () => compose(s, fillTemplate('غياب', s)))
+                : '') +
+              '</div>',
+          )
+          .join('')
+      : '') +
+    (can('finance')
+      ? head('حساب الحصة') +
+        '<div class="grid three">' +
+        stat('رسوم', fmt(t.fee), () => go(entries, rows, 'الحصة')) +
+        stat('مقبوض', fmt(sum(got, 'cash')), () => go(entries, got, 'الحصة')) +
+        stat('مصروفات', fmt(t.expense), () => go(entries, rows, 'الحصة')) +
+        '</div>'
+      : '') +
+    '<details class="more"><summary>كشف الأسماء بالتفصيل</summary>' +
     table(
       ['الطالب', 'الحالة', 'الدخول', 'الخروج'],
       a.map((s) => {
-        let r = att(l.id, s.id),
-          time = (v) =>
-            v
-              ? new Date(v).toLocaleTimeString(english() ? 'en-GB' : 'ar-EG', {
-                  timeZone: l.tz,
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })
-              : '—'
-        return [s.name, statuses[r?.state || 0], time(r?.enter), time(r?.exit)]
+        const r = att(l.id, s.id)
+        return [
+          s.name,
+          statuses[r?.state || 0] + (r?.free ? ' • من غير خصم' : '') + (r?.trial ? ' • تجربة' : ''),
+          time(r?.enter),
+          time(r?.exit),
+        ]
       }),
     ) +
-    (can('finance')
-      ? head('حساب الحصة') +
-        table(
-          ['رسوم', 'مقبوض', 'مصروفات', 'تسويات حضور'],
-          [
-            [
-              fmt(t.fee),
-              fmt(
-                sum(
-                  rows.filter((r) => r.cash > 0),
-                  'cash',
-                ),
-              ),
-              fmt(t.expense),
-              fmt(
-                sum(
-                  rows.filter((r) => r.label === 'تسوية حضور'),
-                  'fee',
-                ),
-              ),
-            ],
-          ],
-        ) +
-        btn('الحركات والتسويات', () => go(entries, rows, 'الحصة'), 'receipt', 'soft full')
+    (marks.length
+      ? table(
+          ['الطالب', 'واجب', 'تركيز', 'اختبار'],
+          marks.map((x) => [sname(x.s), x.hw, x.focus, x.quiz == null ? '—' : x.quiz + '/' + x.max]),
+        )
       : '') +
-    btn('المتابعة', () => go(follow, l.g), 'list-checks', 'soft full')
+    '</details>'
   )
 }
 function review(id) {
-  let l = get('lesson', id),
+  const l = get('lesson', id),
     a = roster(l),
     un = a.filter((s) => !att(id, s.id)?.state)
   return (
     '<h2>مراجعة الحصة</h2>' +
-    head('لم يسجّل • ' + un.length) +
-    summary(l, a) +
+    hint([gname(l.g), dayLabel(l.date), hourLabel(l.time)].join(' • ')) +
+    (un.length
+      ? '<section class="notice"><strong>' +
+        e(un.length === 1 ? 'طالب لسه متسجلش' : un.length + ' طلاب لسه متسجلوش') +
+        '</strong><p>' +
+        e(un.map((s) => s.name).join('، ')) +
+        '</p>' +
+        wrap(
+          btn('ارجع للكشف', () => {
+            stack.pop()
+            replace(session, id, 0)
+          }),
+          btn(
+            'تسجيل غياب',
+            () =>
+              confirmDo(
+                'تسجيل غياب',
+                'هيتسجل غياب: ' + un.map((s) => s.name).join('، '),
+                () => {
+                  b.mark(
+                    id,
+                    un.map((s) => ({ s: s.id, state: 3, makeup: passFor(id, s.id) })),
+                  )
+                },
+                'تسجيل غياب',
+              ),
+            'x',
+          ),
+        ) +
+        '</section>'
+      : '') +
     primary(
       'تأكيد الإغلاق',
       () => {
-        let x = get('lesson', id)
+        const x = get('lesson', id)
         if (!x.closed) b.commit('attend', [{ ...x, closed: true, ended: Date.now() }], 'إغلاق')
         back()
+        toast('الحصة اتقفلت')
       },
       'check',
-    )
+    ) +
+    summary(l, a)
   )
 }
 const methods = ['نقد', 'InstaPay', 'تحويل بنكي', 'محفظة إلكترونية']
-function payment(id, g, l) {
-  let ss = students()
+function payment(id, g, l, stay = false) {
+  const ss = students()
   check(ss.length, 'أضف طالبًا أولًا')
+  const key = uid()
   form(
-    'تسجيل دفعة',
+    'تحصيل',
     [
+      studentField(id, ss),
+      ['owed', '<div id="owed" class="owed" aria-live="polite" hidden></div>', 'html'],
+      ['value', 'المبلغ', 'cash', '', true],
+      ['method', 'وسيلة الدفع', methods],
+      ['more', 'تاريخ سابق أو حركة تانية', 'more'],
+      ['date', 'تاريخ الدفع', 'date', day(), true],
       [
         'type',
         'نوع الحركة',
         ['سداد', 'إيداع', 'محفظة', ...(can('refund') ? ['رد سداد', 'استرداد محفظة', 'إعفاء'] : [])],
       ],
-      ['s', 'الطالب', options(ss), id, true],
-      ['g', 'المجموعة', [['', 'عام'], ...options(groups())], g],
-      ['value', 'المبلغ', 'cash', '', true],
       ['split', 'توزيع على أكثر من طالب', 'check'],
-      can('finance') && ['allocate', 'تحديد بنود السداد أو نسخة آجلة', 'check'],
-      ['method', 'وسيلة الدفع', methods],
-      ['ref', 'المرجع • تسجيل يدوي', 'text'],
+      can('finance') && ['allocate', 'أختار البنود بنفسي', 'check'],
+      ['g', 'المجموعة', [['', 'عام'], ...options(groups())], g],
+      ['ref', 'رقم العملية أو ملاحظة', 'text'],
       ['box', 'الخزنة', 'text', b.user.box || 'الرئيسية'],
     ],
     (v) => {
+      check(v.date <= day(), 'راجع تاريخ الدفع')
+      const date = v.date === day() ? undefined : v.date,
+        shared = { method: v.method, ref: v.ref, box: v.box, date, l, g: v.g, type: v.type },
+        item = { s: v.s, g: v.g, value: v.value, type: v.type, l, box: v.box, date }
+      const finish = (id) => {
+        if (!id) return
+        if (!stay) return go(receipt, id)
+        toast('اتسجل • إيصال ' + get('receipt', id).number)
+      }
+      const settle = (parts) => {
+        const plan = b.settling(parts, shared, key)
+        return form(
+          'مراجعة الدفعة',
+          [],
+          () => finish(b.settle(parts, shared, key)),
+          'تأكيد وإصدار إيصال',
+          planTable(plan, parts),
+        )
+      }
       const preview = (items) => {
-        let key = uid()
         const debt = new Map()
         const debtAfter = (r) => {
           const current = debt.get(r.s) ?? b.balance(r.s).debt
@@ -2486,10 +3570,7 @@ function payment(id, g, l) {
         form(
           'مراجعة الدفعة',
           [],
-          () => {
-            let result = b.payment(items, v.method, v.ref, key)
-            if (result) go(receipt, result)
-          },
+          () => finish(b.payment(items, v.method, v.ref, key)),
           'تأكيد وإصدار إيصال',
           table(
             ['الطالب', 'الحركة', 'المبلغ', 'الدين بعدها'],
@@ -2505,9 +3586,9 @@ function payment(id, g, l) {
             '</p>',
         )
       }
-      let item = { s: v.s, g: v.g, value: v.value, type: v.type, l, box: v.box }
+      const clears = ['سداد', 'محفظة'].includes(v.type)
       if (v.allocate) {
-        check(!v.split && ['سداد', 'محفظة'].includes(v.type), 'حدّد طالبًا واحدًا واختر سداد أو محفظة')
+        check(!v.split && clears, 'حدّد طالبًا واحدًا واختر سداد أو محفظة')
         const charges = b.openCharges(v.s)
         check(charges.length, 'لا توجد رسوم مفتوحة على الطالب')
         return form(
@@ -2532,7 +3613,7 @@ function payment(id, g, l) {
             preview(result)
           },
           'مراجعة',
-          '<p>يتم تسديد النسخة الآجلة بالكامل. السداد العام غير المخصّص يُوزّع على أقدم رسوم الدراسة عند عرض هذه القائمة.</p>',
+          hint('ثمن المذكرة بيتسدد كامل. لو سبت الاختيار للتطبيق بيسدد الأقدم الأول.'),
         )
       }
       if (v.type === 'رد سداد') {
@@ -2561,61 +3642,482 @@ function payment(id, g, l) {
           'معاينة',
         )
       }
-      if (!v.split && can('finance') && ['سداد', 'محفظة'].includes(v.type)) {
-        const copies = b.openCharges(v.s).filter((x) => x.item)
-        if (copies.length)
-          return form(
-            'على الطالب مذكرات آجلة',
-            [],
-            () => preview([item]),
-            'متابعة كسداد عام',
-            '<p>لو الدفعة لمذكرة اختار النسخة لتحديث حالتها. السداد العام لا يغيّر حالة الطلب.</p>' +
-              copies
-                .map((x) =>
-                  tile(
-                    x.label,
-                    fmt(x.left),
-                    () => {
-                      check(v.value >= x.left, 'سدد ثمن النسخة بالكامل أو اختر تحديد البنود')
-                      const result = [{ ...item, appliedTo: x.id, g: x.g, value: x.left }]
-                      if (v.value > x.left) result.push({ ...item, value: v.value - x.left })
-                      preview(result)
-                    },
-                    'book-open',
-                  ),
-                )
-                .join(''),
-          )
+      if (v.split) {
+        check(v.type === 'سداد', 'التوزيع للسداد فقط')
+        const first = get('student', v.s),
+          family = [first, ...siblingsOf(first)],
+          list = family.length > 1 ? family : [first, ...ss.filter((x) => x.id !== first.id)],
+          exact =
+            sum(
+              family.map((x) => ({ n: owedTotal(x.id) })),
+              'n',
+            ) === v.value
+        return form(
+          'توزيع ' + fmt(v.value),
+          list.map((s, i) => [
+            's' + i,
+            s.name + ' • ' + s.code + (owedTotal(s.id) ? ' • عليه ' + fmt(owedTotal(s.id)) : ''),
+            'cash',
+            exact && owedTotal(s.id) ? tidy(owedTotal(s.id)) : '',
+          ]),
+          (values) => {
+            const parts = list.map((s, i) => ({ s: s.id, value: values['s' + i] })).filter((r) => r.value)
+            check(sum(parts, 'value') === v.value, 'التوزيع لا يساوي الدفعة')
+            settle(parts)
+          },
+          'معاينة',
+        )
       }
-      if (!v.split) return preview([item])
-      check(v.type === 'سداد', 'التوزيع للسداد فقط')
-      let first = get('student', v.s),
-        list = [
-          first,
-          ...ss.filter(
-            (s) =>
-              s.id !== v.s &&
-              ((first.phone && s.phone === first.phone) || (first.family && s.family === first.family)),
-          ),
-        ]
-      if (list.length < 2) list = ss
-      form(
-        'توزيع ' + fmt(v.value),
-        list.map((s, i) => ['s' + i, s.name + ' • ' + s.code, 'cash']),
-        (values) => {
-          let a = list.map((s, i) => ({ ...item, s: s.id, value: values['s' + i] })).filter((r) => r.value)
-          check(sum(a, 'value') === v.value, 'التوزيع لا يساوي الدفعة')
-          preview(a)
-        },
-        'معاينة',
-      )
+      return clears ? settle([{ s: v.s, value: v.value }]) : preview([item])
     },
-    'معاينة',
-    '<small>سجل يدوي، تأكد من وصول الدفعة بنفسك.</small>',
+    'مراجعة',
+  )
+  let filled = ''
+  const show = () => {
+    const box = $('#owed'),
+      s = get('student', fieldOf('s').value),
+      value = fieldOf('value'),
+      total = s ? owedTotal(s.id) : 0
+    box.hidden = !s
+    box.innerHTML = s ? owedBox(s, total) : ''
+    if (value.value === filled) value.value = filled = total && !hide ? tidy(total) : ''
+  }
+  fieldOf('s').onchange = show
+  show()
+}
+// What the family owes, in words, above the amount.
+function owedBox(s, total) {
+  const credit = -b.balance(s.id).debt,
+    wallet = b.balance(s.id).wallet,
+    kin = siblingsOf(s).filter((x) => owedTotal(x.id))
+  return (
+    '<div class="row"><span class="grow">' +
+    (total ? 'المطلوب' : 'مفيش عليه فلوس') +
+    '</span>' +
+    (total ? '<b>' + e(fmt(total)) + '</b>' : '') +
+    '</div>' +
+    (total ? '<small>' + e(dueSummary(b.owed(s.id)).join(' • ')) + '</small>' : '') +
+    (credit > 0 ? '<small>له رصيد زيادة ' + e(fmt(credit)) + '</small>' : '') +
+    (wallet > 0 ? '<small>في محفظته ' + e(fmt(wallet)) + '</small>' : '') +
+    (kin.length
+      ? '<small>' +
+        e('الإخوة: ' + kin.map((x) => x.name + ' ' + fmt(owedTotal(x.id))).join('، ')) +
+        '</small>' +
+        btn(
+          'حصّل للإخوة مع بعض',
+          () => {
+            fieldOf('split').checked = true
+            fieldOf('value').value = tidy(
+              total +
+                sum(
+                  kin.map((x) => ({ n: owedTotal(x.id) })),
+                  'n',
+                ),
+            )
+            fieldOf('split').closest('details').open = true
+          },
+          'users',
+          'link',
+        )
+      : '')
   )
 }
-function paper(title, html, extra = '') {
+const dueName = (x) =>
+  x.month
+    ? 'اشتراك ' + monthName(x.month)
+    : x.label === 'حصة' || x.item
+      ? x.label
+      : x.label + ' ' + dayLabel(x.date)
+// Similar dues are counted together, so ten lessons stay one short line.
+function dueSummary(rows) {
+  const parts = new Map()
+  for (const x of rows) {
+    const name = dueName(x),
+      held = parts.get(name) || { n: 0, left: 0 }
+    parts.set(name, { n: held.n + 1, left: held.left + x.left })
+  }
+  return [...parts].map(([name, x]) => (x.n > 1 ? x.n + ' × ' : '') + name + ' ' + fmt(x.left))
+}
+function planTable(plan, parts) {
+  const many = parts.length > 1,
+    paid = sum(parts, 'value'),
+    left = sum(
+      parts.map((x) => ({ n: Math.max(0, owedTotal(x.s) - x.value) })),
+      'n',
+    )
   return (
+    (many ? '' : '<h3>' + e(sname(parts[0].s)) + '</h3>') +
+    table(
+      [...(many ? ['الطالب'] : []), 'البند', 'المبلغ'],
+      plan.items.map((x) => [...(many ? [sname(x.s)] : []), x.detail || 'رصيد زيادة للطالب', fmt(x.paid)]),
+    ) +
+    '<div class="owed"><div class="row"><span class="grow">الإجمالي</span><b>' +
+    e(fmt(paid)) +
+    '</b></div><div class="row"><span class="grow">الباقي بعد الدفع</span><b>' +
+    e(fmt(left)) +
+    '</b></div></div>' +
+    (plan.months.length
+      ? hint('هيتسجل عليه: ' + plan.months.map((x) => 'اشتراك ' + monthName(x.month)).join('، ') + '.')
+      : '') +
+    hint('التسجيل يدوي، تأكد إن الفلوس وصلت.')
+  )
+}
+const siblingsOf = (s) =>
+  students().filter(
+    (x) => x.id !== s.id && ((s.family && x.family === s.family) || (s.phone && x.phone === s.phone)),
+  )
+const homeGroup = (s) => {
+  const now = all('member', 's', s).filter((m) => active(m, day()) && !get('group', m.g)?.archived)
+  return now.length === 1 ? now[0].g : ''
+}
+// Everyone who owes money now: the ledger balance plus taught months that were never billed.
+function arrears() {
+  return remember('arrears', () => {
+    const months = new Map()
+    for (const g of groups())
+      for (const [s, list] of b.unbilled(g.id)) months.set(s, (months.get(s) || []).concat(list))
+    return students()
+      .map((s) => ({ s: s.id, student: s, total: b.balance(s.id).debt + sum(months.get(s.id) || [], 'fee') }))
+      .filter((x) => x.total > 0)
+      .sort((x, y) => y.total - x.total || byName(x.student, y.student))
+  })
+}
+const owedTotal = (s) => remember('owed', () => new Map(arrears().map((x) => [x.s, x.total]))).get(s) || 0
+const reminded = new Set()
+function arrearsPage(g = '') {
+  b.require('finance')
+  const everyone = arrears(),
+    inGroup = (x, id) => all('member', 's', x.s).some((m) => m.g === id && m.start !== m.end),
+    late = groups().filter((x) => everyone.some((y) => inGroup(y, x.id))),
+    rows = g ? everyone.filter((x) => inGroup(x, g)) : everyone
+  return (
+    '<h2>عليهم فلوس</h2>' +
+    (late.length > 1
+      ? chooser('المجموعة', [['', 'كل المجموعات'], ...options(late)], g, (v) => replace(arrearsPage, v))
+      : '') +
+    '<div class="grid">' +
+    '<section class="figure"><small>الإجمالي</small><b>' +
+    e(fmt(sum(rows, 'total'))) +
+    '</b></section><section class="figure"><small>عدد الطلاب</small><b>' +
+    rows.length +
+    '</b></section></div>' +
+    searchList(
+      rows.map((x) => x.student),
+      (s) =>
+        '<section class="bill" ' +
+        pickAttr(s) +
+        '>' +
+        head(s.name, '<b class="amount">' + e(fmt(owedTotal(s.id))) + '</b>') +
+        '<small>' +
+        e(dueSummary(b.owed(s.id)).join(' • ')) +
+        '</small>' +
+        wrap(
+          btn('تحصيل', () => payment(s.id, g, undefined, true), 'wallet', 'primary'),
+          can('report')
+            ? btn(reminded.has(day() + s.id) ? 'اتفتحت الرسالة' : 'تذكير', () => remind(s), 'message-circle')
+            : '',
+          callButton(s),
+          icon('user-round', 'ملف ' + s.name, () => go(profile, s.id)),
+        ) +
+        '</section>',
+    )
+  )
+}
+function remind(s) {
+  check(!hide, 'أظهر المبالغ الأول')
+  compose(s, fillTemplate('سداد', s), 'finance', () => reminded.add(day() + s.id))
+}
+// Package and term students whose lessons are over, are about to be, or never had a plan.
+const renewalNames = {
+  used: 'خلصت الحصص',
+  over: 'انتهى الاشتراك',
+  none: 'مفيش اشتراك',
+  few: 'باقي',
+  soon: 'قرب ينتهي',
+}
+function renewals() {
+  return remember('renewals', () => {
+    const date = day(),
+      soon = addDays(date, 7),
+      rows = [],
+      families = new Set()
+    for (const g of groups()) {
+      if (!needsPlan.includes(g.plan) || !can('finance', g.id)) continue
+      for (const s of members(g.id)) {
+        const subs = all('sub', 's', s.id)
+            .filter((x) => x.g === g.id && !x.transferredTo)
+            .sort((x, y) => x.start.localeCompare(y.start)),
+          sub = subs[subs.length - 1]
+        if (sub?.familyId) {
+          if (families.has(sub.familyId)) continue
+          families.add(sub.familyId)
+        }
+        const left = sub?.plan.plan === 'باقة' ? b.remaining(sub) : Infinity,
+          state = !sub
+            ? 'none'
+            : sub.start > date
+              ? ''
+              : left <= 0
+                ? 'used'
+                : sub.end < date
+                  ? 'over'
+                  : left <= 1
+                    ? 'few'
+                    : sub.end <= soon
+                      ? 'soon'
+                      : ''
+        if (state) rows.push({ student: s, g: g.id, sub, state, left })
+      }
+    }
+    const order = Object.keys(renewalNames)
+    return rows.sort(
+      (x, y) => order.indexOf(x.state) - order.indexOf(y.state) || byName(x.student, y.student),
+    )
+  })
+}
+const needsPlan = ['باقة', 'فترة متجددة', 'ترم', 'سنة', 'كورس مكثف', 'عائلي']
+const planLine = (plan, s, date) =>
+  [plan.plan, plan.plan === 'باقة' && plan.count + ' حصة', fmt(quote(plan, get('student', s), date))]
+    .filter(Boolean)
+    .join(' • ')
+function renewSheet(sub, then, by = '') {
+  b.require('finance', sub.g)
+  // For a lesson being recorded now, the new subscription must already cover its date.
+  const fair = b.renewalStart(sub),
+    start = by && fair > by ? by : fair,
+    group = get('group', sub.g),
+    changed =
+      !sub.familyId &&
+      group.plan === sub.plan.plan &&
+      (group.price !== sub.plan.price || (group.plan === 'باقة' && group.count !== sub.plan.count))
+  form(
+    'تجديد • ' + sname(sub.s),
+    [
+      changed
+        ? [
+            'terms',
+            'الشروط',
+            [
+              ['new', 'السعر الحالي • ' + planLine(group, sub.s, start)],
+              ['old', 'السعر القديم • ' + planLine(sub.plan, sub.s, start)],
+            ],
+          ]
+        : [
+            'line',
+            '<p class="hint">' +
+              e(
+                sub.familyId
+                  ? 'كل الأسرة • ' +
+                      fmt(
+                        sum(
+                          all('sub').filter((x) => x.familyId === sub.familyId),
+                          'share',
+                        ),
+                      )
+                  : planLine(sub.plan, sub.s, start),
+              ) +
+              '</p>',
+            'html',
+          ],
+      !sub.familyId && !then && ['start', 'يبدأ من', 'date', start, true],
+      !then && can('pay') && ['collect', 'افتح التحصيل بعد التجديد', 'check', true],
+    ],
+    (v) => {
+      b.renew(sub.id, false, v.start || start, v.terms === 'new' ? { ...group } : undefined)
+      if (then) return then()
+      toast('اتجدد الاشتراك')
+      if (v.collect) {
+        refresh()
+        return payment(sub.s, sub.g, undefined, true)
+      }
+    },
+    'تجديد',
+  )
+}
+function renewMany(rows) {
+  form(
+    'تجديد جماعي',
+    rows.map((x, i) => [
+      's' + i,
+      x.student.name + ' • ' + planLine(x.sub.plan, x.student.id, b.renewalStart(x.sub)),
+      'check',
+      true,
+    ]),
+    (v) => {
+      let done = 0
+      const failed = []
+      rows.forEach((x, i) => {
+        if (!v['s' + i]) return
+        try {
+          if (b.renew(x.sub.id, false, b.renewalStart(x.sub))) done++
+        } catch (err) {
+          failed.push(x.student.name + ': ' + err.message)
+        }
+      })
+      check(done || failed.length, 'اختر طالبًا على الأقل')
+      refresh()
+      if (failed.length) return confirmDo('اتجدد لـ ' + done, 'راجع: ' + failed.join('، '), () => {}, 'تمام')
+      toast('اتجدد لـ ' + done + ' طالب')
+    },
+    'تجديد',
+    hint('التجديد بيضيف الرسوم على حساب كل طالب بنفس شروطه القديمة.'),
+  )
+}
+const freezeSheet = (x) =>
+  form(
+    'تجميد الاشتراك',
+    [['freeze', 'مجمّد حتى • امسح للتفعيل', 'date', x.freeze]],
+    (v) => b.commit('finance', [{ ...x, ...v }], 'تجميد'),
+    'حفظ',
+  )
+const receiptTile = (r) =>
+  recordTile(
+    r,
+    [...new Set(r.items.map((x) => x.s))].map(sname).join('، '),
+    'إيصال ' + r.number + ' • ' + r.method + ' • ' + dayLabel(r.date || r.at.slice(0, 10)),
+    () => go(receipt, r.id),
+    'receipt',
+    '<b class="amount">' + e(fmt(sum(r.items, 'cash'))) + '</b>',
+  )
+function sendReceipt(r, people) {
+  check(!hide, 'أظهر المبالغ الأول')
+  const write = (s) => {
+    const student = get('student', s),
+      kin = people.filter((x) => x === s || siblingsOf(student).some((y) => y.id === x)),
+      rows = r.items.filter((x) => kin.includes(x.s)),
+      left = kin.reduce((n, x) => n + owedTotal(x), 0)
+    compose(
+      student,
+      [
+        'إيصال رقم ' + r.number + ' • ' + shortDate(r.date || r.at.slice(0, 10)),
+        ...rows.map(
+          (x) => sname(x.s) + ' • ' + (x.detail || x.label) + ' • ' + fmt(x.cash || x.paid || x.fee),
+        ),
+        'المدفوع: ' + fmt(sum(rows, 'cash')) + ' (' + r.method + ')',
+        left ? 'المتبقي: ' + fmt(left) : 'مفيش أي مبالغ متبقية',
+        cfg().name,
+      ].join('\n'),
+      'finance',
+    )
+  }
+  const families = people.filter(
+    (s, i) => !people.slice(0, i).some((x) => siblingsOf(get('student', x)).some((y) => y.id === s)),
+  )
+  if (families.length === 1) return write(families[0])
+  menu(
+    'ابعت لمين؟',
+    'كل أسرة بتوصلها بيانات ابنها بس.',
+    families.map((s) => [sname(s), () => write(s), 'message-circle']),
+  )
+}
+function undoReceipt(r, rows) {
+  const total = rows.reduce((n, x) => n + b.refundable(get('entry', x.id)), 0)
+  form(
+    'تصحيح إيصال ' + r.number,
+    [['reason', 'السبب', 'text', '', true]],
+    (v) => {
+      const id = b.payment(
+        rows.map((x) => ({
+          s: x.s,
+          g: x.g,
+          value: b.refundable(get('entry', x.id)),
+          type: 'رد سداد',
+          reverse: x.id,
+          reason: v.reason,
+          box: x.box,
+        })),
+        r.method,
+        'تصحيح إيصال ' + r.number,
+        r.id + '-undo',
+        [],
+        'تصحيح إيصال',
+        'refund',
+      )
+      check(id, 'الإيصال ده اتصحح قبل كده')
+      toast('اتلغى المبلغ من حساب الطالب، سجّل الدفعة الصح لو محتاج')
+      go(receipt, id)
+    },
+    'إلغاء المبلغ',
+    '<p>' +
+      e('هيتسجل إيصال عكسي بمبلغ ' + fmt(total) + ' مربوط بالإيصال الأصلي، والأصلي هيفضل محفوظ.') +
+      '</p>',
+  )
+}
+// The totals and rows behind a filtered report.
+function filtered(f) {
+  const rows = reportRows(f),
+    t = totals(rows)
+  return (
+    '<h2>نتيجة التقرير</h2>' +
+    hint(
+      [f.from && 'من ' + f.from, f.to && 'إلى ' + f.to, f.g && gname(f.g), f.s && sname(f.s)]
+        .filter(Boolean)
+        .join(' • '),
+    ) +
+    grid(
+      ...[
+        ['الرسوم', 'fee'],
+        ['صافي النقد', 'cash'],
+        ['ديون بعد السداد', 'debt'],
+        ['المحافظ', 'wallet'],
+        ['المصروفات', 'expense'],
+        ['صافي الربح', 'profit'],
+      ].map(([title, k]) =>
+        stat(title, fmt(t[k]), () =>
+          go(
+            entries,
+            rows.filter((r) =>
+              k === 'debt' ? r.fee || r.paid : k === 'profit' ? r.fee || r.cost || r.expense || r.due : r[k],
+            ),
+            title,
+          ),
+        ),
+      ),
+    ) +
+    '<small>الربح عند استحقاق الرسوم، بعد التكلفة والمصروفات ونصيب الشركاء. قيمة الباقة عند التفعيل.</small>' +
+    btn('كل الحركات', () => go(entries, rows, 'نتيجة التقرير'), 'list-checks', 'soft full')
+  )
+}
+// Monthly expenses that asked for a reminder and were not recorded this month.
+function repeating() {
+  const month = day().slice(0, 7)
+  return reportRows().filter(
+    (r) =>
+      r.repeat &&
+      r.expense > 0 &&
+      r.date.slice(0, 7) < month &&
+      !get('log', month + r.id) &&
+      !all('entry').some((x) => x.reverse === r.id),
+  )
+}
+function repeatingPage() {
+  const month = day().slice(0, 7)
+  return (
+    '<h2>مصروفات شهرية</h2>' +
+    (box(
+      repeating().map((r) =>
+        tile(
+          r.label + (r.ref ? ' • ' + r.ref : ''),
+          'آخر مرة ' + dayLabel(r.date),
+          () =>
+            confirmDo('تسجيل مصروف هذا الشهر', r.label + ' • ' + fmt(r.expense), () =>
+              b.commit(
+                'finance',
+                [{ ...r, id: uid(), date: day(), repeat: false, source: r.id }],
+                'مصروف شهري',
+                month + r.id,
+              ),
+            ),
+          'receipt',
+          '<b class="amount">' + e(fmt(r.expense)) + '</b>',
+        ),
+      ),
+    ) || empty('كل المصروفات الشهرية اتسجلت'))
+  )
+}
+function paper(title, html, extra = '', lead = '<h2>' + e(title) + '</h2>') {
+  return (
+    lead +
     wrap(
       btn(
         'طباعة أو حفظ PDF',
@@ -2642,16 +4144,21 @@ function paper(title, html, extra = '') {
   )
 }
 function receipt(id) {
-  let r = get('receipt', id)
-  for (let x of r.items) {
+  const r = get('receipt', id)
+  for (const x of r.items) {
     b.require('pay', x.g, x.s)
     check(b.inScope(x), 'خارج النطاق')
   }
+  const refundable = r.items.filter((x) => b.refundable(get('entry', x.id) || x) > 0 && can('refund', x.g)),
+    people = [...new Set(r.items.map((x) => x.s).filter(Boolean))],
+    undone = r.items.some((x) => all('entry').some((y) => y.reverse === x.id))
   return paper(
     'إيصال رقم ' + r.number,
     '<p>' +
       e(
-        new Date(r.at).toLocaleString(english() ? 'en-GB' : 'ar-EG', { timeZone: cfg().tz }) +
+        (r.date && r.date !== r.at.slice(0, 10)
+          ? r.date
+          : new Date(r.at).toLocaleString(english() ? 'en-GB' : 'ar-EG', { timeZone: cfg().tz })) +
           ' • ' +
           r.method +
           ' ' +
@@ -2666,8 +4173,13 @@ function receipt(id) {
       fmt(sum(r.items, 'cash')) +
       '</h3><small>تم التسجيل يدويًا • ' +
       e(r.id.slice(0, 8)) +
+      (undone ? ' • اتعمل له رد أو تصحيح' : '') +
       '</small>',
-    device?.bluetooth() ? btn('طابعة حرارية', () => thermal(r), 'printer') : '',
+    (can('report') && people.length
+      ? btn('واتساب لولي الأمر', () => sendReceipt(r, people), 'message-circle')
+      : '') +
+      (refundable.length ? btn('تصحيح أو رد', () => undoReceipt(r, refundable), 'rotate-ccw') : '') +
+      (device?.bluetooth() ? btn('طابعة حرارية', () => thermal(r), 'printer') : ''),
   )
 }
 function reportRows(f = {}) {
@@ -2683,223 +4195,322 @@ function reportRows(f = {}) {
       (!f.family || get('student', r.s)?.family === f.family),
   )
 }
-function entries(a, title) {
+function entries(a, title, limit = 60) {
   b.require('finance')
   check(
     a.every((r) => b.inScope(r)),
     'خارج النطاق',
   )
+  const rows = a.slice().reverse()
   return (
     '<h2>' +
     e(title) +
     '</h2>' +
-    (can('export')
+    (rows.length ? '' : empty('مفيش حركات')) +
+    box(
+      rows
+        .slice(0, limit)
+        .map((r) =>
+          recordTile(
+            r,
+            r.s ? sname(r.s) : r.label,
+            [r.s && (r.detail || r.label), dayLabel(r.date), r.method, r.box !== 'الرئيسية' && r.box]
+              .filter(Boolean)
+              .join(' • '),
+            () => (r.receipt ? go(receipt, r.receipt) : entryInfo(r)),
+            r.cash > 0 ? 'wallet' : r.expense || r.cash < 0 ? 'arrow-up-right' : 'receipt',
+            '<b class="amount">' +
+              e(fmt(r.cash || r.fee || r.paid || r.wallet || r.due || r.cost || 0)) +
+              '</b>',
+          ),
+        ),
+    ) +
+    (rows.length > limit
+      ? btn('عرض المزيد', () => replace(entries, a, title, limit + 100), 'plus', 'soft full')
+      : '') +
+    (can('export') && rows.length
       ? btn(
           'كشف Excel',
           () =>
             exportTable('الحركات', [
-              ['التاريخ', 'البند', 'الطالب', 'الرسوم', 'سداد', 'نقد', 'محفظة', 'العملة'],
+              [
+                'التاريخ',
+                'البند',
+                'الطالب',
+                'المجموعة',
+                'الرسوم',
+                'سداد',
+                'نقد',
+                'محفظة',
+                'الوسيلة',
+                'العملة',
+              ],
               ...a.map((r) => [
                 r.date,
-                r.label,
-                sname(r.s),
+                r.detail || r.label,
+                r.s ? sname(r.s) : '',
+                r.g ? gname(r.g) : '',
                 decimal(r.fee || 0),
                 decimal(r.paid || 0),
                 decimal(r.cash || 0),
                 decimal(r.wallet || 0),
+                r.method || '',
                 r.currency,
               ]),
             ]),
           'download',
           'soft full',
         )
-      : '') +
-    table(
-      ['البيان', 'الرسوم', 'سداد', 'نقد', 'رصيد'],
-      a.map((r) => [r.date + ' ' + r.label, fmt(r.fee), fmt(r.paid), fmt(r.cash), fmt(r.wallet)]),
-    ) +
-    a
-      .slice()
-      .reverse()
-      .map((r) =>
-        recordTile(
-          r,
-          r.label,
-          sname(r.s) + ' • ' + r.date + ' • ' + (r.box || ''),
-          () => (r.receipt ? go(receipt, r.receipt) : entryInfo(r)),
-          'receipt',
-          badge(fmt(r.cash || r.fee || r.due || 0)),
-        ),
-      )
-      .join('')
+      : '')
   )
 }
-function accounts(f = {}) {
-  if (!can('finance'))
-    return can('pay') ? primary('تسجيل دفعة', () => payment(), 'receipt') : empty('غير مصرح')
-  let rows = reportRows(f),
-    t = totals(rows)
-  const receiptIds = new Set(rows.map((x) => x.receipt).filter(Boolean))
-  return (
-    wrap(
-      btn('دفع الشهر', () => go(dues), 'wallet', 'primary'),
-      btn('تحصيل', () => payment(), 'plus', 'primary'),
-      btn('مصروف', () => expense(), 'arrow-up-right'),
-      btn('رسوم', () => charge(), 'receipt'),
-      btn('فلترة', () => reportFilter(f), 'search'),
-    ) +
-    grid(
-      ...[
-        ['الرسوم', 'fee'],
-        ['صافي النقد', 'cash'],
-        ['ديون بعد السداد', 'debt'],
-        ['المحافظ', 'wallet'],
-        ['المصروفات', 'expense'],
-        ['صافي الربح', 'profit'],
-      ].map(([title, k]) =>
-        stat(title, fmt(t[k]), () =>
-          go(
-            entries,
-            rows.filter((r) =>
-              k === 'debt' ? r.fee || r.paid : k === 'profit' ? r.fee || r.cost || r.expense || r.due : r[k],
-            ),
-            title,
-          ),
-        ),
-      ),
-    ) +
-    wrap(
-      btn('الأقساط', () => go(installments), 'calendar-clock'),
-      btn('ملخص الشهر', () => go(monthly, day().slice(0, 7)), 'chart-no-axes-combined'),
-      btn('الخزائن', () => go(boxes), 'wallet'),
-      btn('الاتفاقات', () => go(agreements), 'school'),
-      btn('التوقعات', () => go(forecast), 'chart-no-axes-combined'),
-      btn('الكل', () => go(entries, rows, 'دفتر الحركات'), 'list-checks'),
-    ) +
-    '<small>الربح عند استحقاق الرسوم، بعد التكلفة والمصروفات ونصيب الشركاء. قيمة الباقة عند التفعيل.</small>' +
-    head('آخر الإيصالات') +
+function accounts(month = day().slice(0, 7)) {
+  const receipts = (n) =>
     all('receipt')
-      .filter((r) => receiptIds.has(r.id) && r.items.every((x) => b.inScope(x) && can('pay', x.g, x.s)))
-      .slice(-10)
+      .slice(-60)
+      .filter((r) => r.items.every((x) => b.inScope(x) && can('pay', x.g, x.s)))
+      .slice(-n)
       .reverse()
-      .map((r) =>
-        recordTile(
-          r,
-          'إيصال ' + r.number,
-          r.method,
-          () => go(receipt, r.id),
-          'receipt',
-          badge(fmt(sum(r.items, 'cash'))),
-        ),
-      )
-      .join('')
-  )
-}
-function calendar(date = day(), mode = 'يوم', g = '') {
-  const n = ['يوم', 'أسبوع', 'شهر'],
-    start = mode === 'شهر' ? date.slice(0, 8) + '01' : date,
-    end = mode === 'شهر' ? date.slice(0, 8) + '31' : addDays(start, mode === 'أسبوع' ? 6 : 0)
-  let a = lessons().filter((l) => (!g || l.g === g) && l.date >= start && l.date <= end)
+      .map(receiptTile)
+  if (!can('finance'))
+    return can('pay')
+      ? primary('تحصيل', () => payment(), 'wallet') + head('آخر الإيصالات') + box(receipts(10))
+      : empty('غير مصرح')
+  const rows = reportRows({ from: month + '-01', to: monthEnd(month + '-01') }).filter((r) => !r.internal),
+    income = rows.filter((r) => r.cash && !r.expense),
+    spent = rows.filter((r) => r.expense),
+    today = income.filter((r) => r.date === day()),
+    ways = new Map(),
+    late = arrears(),
+    regular = repeating()
+  for (const r of today) {
+    const way = r.method || get('receipt', r.receipt)?.method || 'نقد'
+    ways.set(way, (ways.get(way) || 0) + r.cash)
+  }
   return (
-    '<h2>التقويم</h2>' +
-    tabs(n, n.indexOf(mode), (i) => replace(calendar, date, n[i], g)) +
-    wrap(
-      btn('السابق', () => replace(calendar, addDays(start, mode === 'أسبوع' ? -7 : -1), mode, g)),
-      btn(
-        date,
-        () =>
-          form(
-            'تاريخ العرض',
-            [
-              ['date', 'اليوم', 'date', date, true],
-              ['g', 'المجموعة', [['', 'الكل'], ...options(groups())], g],
-            ],
-            (v) => replace(calendar, v.date, mode, v.g),
-          ),
-        'calendar-days',
-      ),
-      btn('التالي', () =>
-        replace(
-          calendar,
-          addDays(
-            mode === 'شهر'
-              ? new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).toISOString().slice(0, 10)
-              : end,
-            1,
-          ),
-          mode,
-          g,
-        ),
+    quick([
+      ['wallet', 'تحصيل', () => payment()],
+      ['calendar-check', 'دفع الشهر', () => go(dues)],
+      ['arrow-up-right', 'مصروف', () => expense()],
+      ['receipt', 'رسوم', () => charge()],
+    ]) +
+    monthBar(month, (m) => (stack.length ? replace(accounts, m) : go(accounts, m))) +
+    '<div class="grid three">' +
+    stat('اتحصّل', fmt(sum(income, 'cash')), () => go(entries, income, 'تحصيل ' + monthName(month))) +
+    stat('المصروفات', fmt(sum(spent, 'expense')), () => go(entries, spent, 'مصروفات ' + monthName(month))) +
+    stat('الصافي', fmt(sum(rows, 'cash')), () =>
+      go(
+        entries,
+        rows.filter((r) => r.cash),
+        'صافي ' + monthName(month),
       ),
     ) +
-    examDates(start, end, g) +
-    (can('teach') ? primary('إضافة موعد', () => schedule(g, null, date)) : '') +
-    (a
-      .map(
+    '</div>' +
+    box(
+      tile(
+        'عليهم فلوس',
+        late.length ? late.length + ' طالب • ' + fmt(sum(late, 'total')) : 'كله مسدد',
+        () => go(arrearsPage),
+        'hand-coins',
+        '',
+        late.length ? 'gold' : '',
+      ),
+      tile(
+        'تحصيل اليوم',
+        [...ways].map(([way, n]) => way + ' ' + fmt(n)).join(' • ') || 'لسه مفيش تحصيل',
+        () => go(entries, today, 'تحصيل اليوم'),
+        'wallet',
+      ),
+      regular.length &&
+        tile(
+          'مصروفات شهرية',
+          regular.length + ' لسه متسجلتش الشهر ده',
+          () => go(repeatingPage),
+          'receipt',
+          '',
+          'gold',
+        ),
+    ) +
+    head('آخر الإيصالات') +
+    (box(receipts(6)) || empty('لسه مفيش إيصالات')) +
+    head('تفاصيل أكتر') +
+    tools([
+      ['refresh-cw', 'الاشتراكات', () => go(subList)],
+      ['calendar-clock', 'الأقساط', () => go(installments)],
+      ['chart-no-axes-combined', 'ملخص الشهر', () => go(monthly, month)],
+      ['wallet', 'الخزائن', () => go(boxes)],
+      ['school', 'الاتفاقات', () => go(agreements)],
+      ['chart-no-axes-combined', 'التوقعات', () => go(forecast)],
+      ['list-checks', 'كل الحركات', () => go(entries, reportRows(), 'دفتر الحركات')],
+      ['search', 'تقرير بفلتر', () => reportFilter({})],
+    ])
+  )
+}
+function calendar(date = day(), mode = 'أسبوع', g = '') {
+  const names = ['أسبوع', 'شهر'],
+    monthly = mode === 'شهر',
+    first = date.slice(0, 8) + '01',
+    ids = new Set(groups().map((x) => x.id)),
+    // Cancelled lessons stay visible, so nothing disappears from the timetable without a reason.
+    rows = all('lesson')
+      .filter(
         (l) =>
-          head(
-            l.date,
-            can('teach') && !l.closed ? btn('تعديل أو إلغاء', () => schedule(l.g, l), 'pencil', 'link') : '',
-          ) + lessonTile(l),
+          ids.has(l.g) &&
+          (!g || l.g === g) &&
+          (!l.cancel || (!self() && !l.archived && !l.pausedBy)) &&
+          (!self() || members(l.g, l.date).length),
       )
-      .join('') || empty('لا توجد حصص'))
+      .sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time))
+  const line = (l) =>
+    l.cancel
+      ? recordTile(
+          l,
+          gname(l.g),
+          'اتلغت' + (l.cancelReason ? ' • ' + l.cancelReason : ''),
+          () => cancelledSheet(l),
+          timeBox(l.time),
+          badge('ملغاة'),
+        ).replace('class="tile"', 'class="tile faded"')
+      : lessonTile(l)
+  const dayRows = (d) => [
+    ...rows.filter((l) => l.date === d).map((l) => ({ time: l.time, html: line(l) })),
+    ...scheduledExams(d, d, g).map((x) => ({ time: x.time || '', html: examTile(x) })),
+  ]
+  const agenda = (d) =>
+    box(
+      dayRows(d)
+        .sort((x, y) => x.time.localeCompare(y.time))
+        .map((x) => x.html),
+    )
+  const days = Array.from({ length: monthly ? 1 : 7 }, (_, i) => addDays(date, i))
+  const title = (d) => [dayLabel(d), dayLabel(d).includes('/') ? '' : shortDate(d)].filter(Boolean).join(' ')
+  function grid7() {
+    const lead = (weekday(first) + 1) % 7,
+      total = +monthEnd(first).slice(8),
+      cells = Array.from({ length: lead }, () => '<span></span>')
+    for (let i = 1; i <= total; i++) {
+      const d = date.slice(0, 8) + String(i).padStart(2, '0'),
+        n = rows.filter((l) => l.date === d && !l.cancel).length + scheduledExams(d, d, g).length
+      cells.push(
+        '<button type="button" data-a="' +
+          action(() => replace(calendar, d, mode, g)) +
+          '" class="' +
+          (d === date ? 'chosen ' : '') +
+          (d === day() ? 'now' : '') +
+          '" aria-label="' +
+          d +
+          ' • ' +
+          n +
+          '">' +
+          i +
+          (n ? '<i>' + n + '</i>' : '') +
+          '</button>',
+      )
+    }
+    return (
+      '<section class="month"><div class="monthNames">' +
+      [6, 0, 1, 2, 3, 4, 5]
+        .map(
+          (i) =>
+            '<b>' +
+            weekNames()
+              [i].replace(/^ال/, '')
+              .slice(0, english() ? 3 : 9) +
+            '</b>',
+        )
+        .join('') +
+      '</div><div class="monthDays">' +
+      cells.join('') +
+      '</div></section>'
+    )
+  }
+  const step = (n) =>
+    monthly
+      ? n < 0
+        ? addDays(first, -1).slice(0, 8) + '01'
+        : addDays(monthEnd(first), 1)
+      : addDays(date, 7 * n)
+  const label = monthly
+    ? new Intl.DateTimeFormat(english() ? 'en-GB' : 'ar-EG', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(first + 'T12:00:00Z'))
+    : shortDate(date) + ' — ' + shortDate(addDays(date, 6))
+  return (
+    '<h2>الجدول</h2>' +
+    tabs(names, names.indexOf(mode), (i) => replace(calendar, date, names[i], g)) +
+    '<div class="stepper">' +
+    icon('arrow-right', 'السابق', () => replace(calendar, step(-1), mode, g)) +
+    btn(
+      label,
+      () =>
+        form(
+          'تاريخ العرض',
+          [
+            ['date', 'اليوم', 'date', date, true],
+            ['g', 'المجموعة', [['', 'كل المجموعات'], ...options(groups())], g],
+          ],
+          (v) => replace(calendar, v.date, mode, v.g),
+          'عرض',
+        ),
+      'calendar-days',
+      'link',
+    ) +
+    icon('chevron-left', 'التالي', () => replace(calendar, step(1), mode, g)) +
+    '</div>' +
+    (g ? wrap(btn(gname(g) + ' ✕', () => replace(calendar, date, mode), 'users')) : '') +
+    (monthly ? grid7() : '') +
+    days
+      .map((d) => {
+        const html = agenda(d)
+        return html || monthly || d === day()
+          ? '<div class="dayHead">' + e(title(d)) + '</div>' + (html || empty('مفيش حصص'))
+          : ''
+      })
+      .join('') +
+    (!monthly && !days.some((d) => dayRows(d).length) ? empty('مفيش حصص في الأسبوع ده') : '') +
+    (can('teach')
+      ? wrap(
+          btn('إضافة موعد', () => schedule(g, null, date), 'calendar-plus', 'primary'),
+          btn('إجازة', holiday, 'calendar-off'),
+        )
+      : '') +
+    (can('report') && days.some((d) => agenda(d)) && !monthly
+      ? btn('مشاركة جدول الأسبوع', () => shareWeek(days, g), 'share-2', 'soft full')
+      : '')
   )
 }
 function schedule(g, old, d = day()) {
   check(groups().length, 'أنشئ مجموعة أولًا')
+  const following = old?.series
+    ? all('lesson').filter((x) => x.series === old.series && !x.cancel && x.date >= old.date)
+    : []
   form(
-    'جدولة حصة',
+    old ? 'تغيير الميعاد' : 'ميعاد جديد',
     [
       !old && ['g', 'المجموعة', options(groups()), g, true],
-      ['kind', 'نوع الموعد', ['درس', 'مراجعة', 'امتحان'], old?.kind],
-      ['topic', 'الدرس أو المراجعة', 'text', old?.topic],
-      ['date', 'التاريخ', 'date', old?.date || d, true],
+      ['date', 'التاريخ', 'date', old && old.date >= day() ? old.date : d, true],
       ['time', 'الساعة', 'time', old?.time || now(), true],
+      following.length > 1 && ['scope', 'التغيير يشمل', ['هذه الحصة', 'هذه وما بعدها']],
+      ['topic', 'عنوان الدرس • اختياري', 'text', old?.topic],
+      ['more', 'تفاصيل إضافية', 'more'],
+      ['kind', 'نوع الموعد', ['درس', 'مراجعة', 'امتحان'], old?.kind],
       !old && ['n', 'عدد مرات التكرار الأسبوعي', 'int', 1, true],
-      old && ['scope', 'النطاق', ['هذه الحصة', 'هذه وما بعدها']],
-      old && ['cancel', 'إلغاء أو إجازة', 'check'],
       ['address', 'عنوان زيارة منزلية', 'text', old?.address],
       ['fare', 'تكلفة الانتقال التقديرية', 'cash', decimal(old?.fare || 0)],
     ],
     (v) => {
-      const series = old?.series || uid(),
-        a = old
-          ? v.scope === 'هذه الحصة' || !old.series
-            ? [old]
-            : lessons().filter((x) => x.series === series && x.date >= old.date)
-          : Array(v.n <= 104 ? v.n : 0).fill(null)
+      const whole = v.scope === 'هذه وما بعدها',
+        series = old?.series || uid(),
+        a = old ? (whole ? following : [old]) : Array(v.n <= 104 ? v.n : 0).fill(null)
       check(a.length && !a.some((x) => x?.closed), 'راجع التكرار والحصص المغلقة')
-      let out = []
-      for (let [i, x] of a.entries()) {
-        if (v.cancel) {
-          if (x.started) {
-            check(a.length === 1, 'ألغِ الجارية منفردة')
-            const recorded = all('attendance', 'l', x.id)
-            const charges = recorded.filter((r) => r.fee || r.units)
-            const keep = charges.filter((r) => r.policy?.retainOnCancel && !r.makeup)
-            return form(
-              'تأكيد إلغاء الحصة',
-              [['reason', 'سبب الإلغاء', 'text', '', true]],
-              ({ reason }) => b.mark(x.id, recorded, true, reason),
-              'إلغاء الحصة وتسوية الحقوق',
-              '<p>حسب شروط كل اشتراك وقت التسجيل، ستُعكس الخصومات لعدد ' +
-                (charges.length - keep.length) +
-                ' وستبقى لعدد ' +
-                keep.length +
-                '. تُعاد حقوق التعويض المستخدمة ولا تُسجَّل دفعة نقدية.</p>',
-            )
-          }
-          out.push(
-            { ...x, cancel: true },
-            ...all('pass')
-              .filter((p) => p.booked === x.id)
-              .map((p) => ({ ...p, booked: '' })),
-          )
-          continue
-        }
+      const skip = a.filter(Boolean).map((z) => z.id),
+        out = []
+      for (const [i, x] of a.entries()) {
         check(!x?.started, 'لا يمكن نقل حصة بدأت')
-        let date = addDays(v.date, x ? (Date.parse(x.date) - Date.parse(old.date)) / 86400000 : i * 7)
-        let l = {
+        const date = addDays(v.date, x ? (Date.parse(x.date) - Date.parse(old.date)) / 86400000 : i * 7)
+        const l = {
           ...(x || b.lesson(v.g, date, v.time)),
           series,
           date,
@@ -2910,44 +4521,209 @@ function schedule(g, old, d = day()) {
           fare: v.fare,
           original: x?.original || x || undefined,
         }
-        out.push(
-          b.schedule(
-            l,
-            out,
-            a.filter(Boolean).map((z) => z.id),
-          ),
-        )
+        if (x?.clash) Object.assign(l, { cancel: false, clash: false, cancelReason: '' })
+        // Moving the whole series moves the slot that future weeks are copied from.
+        if (whole && x?.slot) l.slot = { date, time: v.time }
+        out.push(b.schedule(l, out, skip))
       }
-      b.commit('teach', out, v.cancel ? 'إلغاء' : 'موعد')
+      b.commit('teach', out, 'موعد')
+      const l = out[0]
+      if (!old || !can('report')) return
+      refresh()
+      announce(
+        l.g,
+        'ميعاد حصة ' +
+          gname(l.g) +
+          ' اتغيّر من ' +
+          fullDay(old.date) +
+          ' الساعة ' +
+          hourLabel(old.time) +
+          ' إلى ' +
+          fullDay(l.date) +
+          ' الساعة ' +
+          hourLabel(l.time) +
+          (whole ? '، وده الميعاد الثابت من هنا ورايح.' : '.') +
+          '\n' +
+          cfg().name,
+        'لو عايز تبلّغ الأهالي بالميعاد الجديد، راجع الرسالة وابعتها.',
+      )
     },
   )
 }
+function cancelLesson(l) {
+  b.require('teach', l.g)
+  const following = l.series
+      ? all('lesson').filter((x) => x.series === l.series && !x.cancel && !x.started && x.date >= l.date)
+      : [],
+    recorded = l.started ? all('attendance', 'l', l.id) : [],
+    charges = recorded.filter((r) => r.fee || r.units),
+    keep = charges.filter((r) => r.policy?.retainOnCancel && !r.makeup)
+  form(
+    'إلغاء الحصة',
+    [
+      ['reason', 'سبب الإلغاء', 'text', l.date < day() && !l.started ? 'لم تُعقد' : 'اعتذار', true],
+      !l.started && following.length > 1 && ['scope', 'الإلغاء يشمل', ['هذه الحصة', 'هذه وما بعدها']],
+      can('report') && l.date >= day() && ['tell', 'جهّز رسالة للأهالي بعد الإلغاء', 'check'],
+    ],
+    (v) => {
+      if (l.started) b.mark(l.id, recorded, true, v.reason)
+      else if (v.scope === 'هذه وما بعدها') {
+        dropLessons(following, v.reason)
+        // Stopping the series also stops the automatic weeks after it.
+        const tail = all('lesson').filter((x) => x.series === l.series && x.repeat)
+        if (tail.length)
+          b.commit(
+            'teach',
+            tail.map((x) => ({ ...x, repeat: false })),
+            'إيقاف التكرار',
+          )
+      } else dropLessons([l], v.reason)
+      toast('اتلغت')
+      if (stack.slice(-1)[0]?.page === session) stack.pop()
+      if (!v.tell) return
+      refresh()
+      announce(
+        l.g,
+        'نعتذر، حصة ' +
+          gname(l.g) +
+          ' ' +
+          fullDay(l.date) +
+          ' الساعة ' +
+          hourLabel(l.time) +
+          ' اتلغت.\n' +
+          cfg().name,
+      )
+    },
+    'تأكيد الإلغاء',
+    '<p>' +
+      e(gname(l.g) + ' • ' + dayLabel(l.date) + ' • ' + hourLabel(l.time)) +
+      '</p>' +
+      (l.started
+        ? '<p>حسب شروط كل اشتراك وقت التسجيل، ستُعكس الخصومات لعدد ' +
+          (charges.length - keep.length) +
+          ' وستبقى لعدد ' +
+          keep.length +
+          '. تُعاد حقوق التعويض المستخدمة ولا تُسجَّل دفعة نقدية.</p>'
+        : ''),
+  )
+}
+function cancelledSheet(l) {
+  menu(
+    gname(l.g),
+    dayLabel(l.date) +
+      ' • ' +
+      hourLabel(l.time) +
+      ' • ملغاة' +
+      (l.cancelReason ? ' • ' + l.cancelReason : ''),
+    [
+      can('teach', l.g) &&
+        !l.started && [
+          'رجّع الحصة للجدول',
+          () => {
+            b.commit(
+              'teach',
+              [b.schedule({ ...l, cancel: false, clash: false, cancelReason: '' })],
+              'رجوع حصة ملغاة',
+            )
+            refresh()
+          },
+          'rotate-ccw',
+          'primary full',
+        ],
+      ['صفحة المجموعة', () => go(groupPage, l.g), 'users'],
+    ],
+  )
+}
+function holiday() {
+  b.require('teach')
+  form(
+    'إجازة',
+    [
+      ['from', 'من يوم', 'date', day(), true],
+      ['to', 'لحد يوم', 'date', day(), true],
+      ['g', 'المجموعة', [['', 'كل المجموعات'], ...options(groups())]],
+      ['reason', 'السبب', 'text', 'إجازة', true],
+    ],
+    (v) => {
+      check(v.from <= v.to, 'تاريخ النهاية قبل البداية')
+      const rows = lessons().filter(
+        (l) =>
+          !l.started &&
+          !l.closed &&
+          l.date >= v.from &&
+          l.date <= v.to &&
+          (!v.g || l.g === v.g) &&
+          can('teach', l.g),
+      )
+      check(rows.length, 'مفيش حصص في الفترة دي')
+      confirmDo(
+        'تأكيد الإجازة',
+        rows.length +
+          ' حصة هتتلغي في ' +
+          new Set(rows.map((l) => l.g)).size +
+          ' مجموعة، والمواعيد الأسبوعية بعد الإجازة هتفضل زي ما هي.',
+        () => {
+          dropLessons(rows, v.reason)
+          const text =
+            v.reason +
+            (v.to === v.from
+              ? ' يوم ' + fullDay(v.from)
+              : ' من ' + fullDay(v.from) + ' لحد ' + fullDay(v.to)) +
+            '، ومفيش حصص في الفترة دي.\n' +
+            cfg().name
+          toast('اتلغت ' + rows.length + ' حصة')
+          if (!can('report')) return
+          refresh()
+          announce(v.g, text)
+        },
+        'إلغاء الحصص',
+      )
+    },
+    'مراجعة',
+  )
+}
+function shareWeek(days, g) {
+  const rows = lessons().filter((l) => (!g || l.g === g) && days.includes(l.date))
+  const text = days
+    .map((d) => {
+      const list = rows.filter((l) => l.date === d)
+      return list.length
+        ? fullDay(d) + '\n' + list.map((l) => '• ' + hourLabel(l.time) + ' ' + gname(l.g)).join('\n')
+        : ''
+    })
+    .filter(Boolean)
+    .join('\n\n')
+  announce(g, 'جدول الحصص\n\n' + text + '\n\n' + cfg().name)
+}
 function visits() {
   return (
-    lessons()
-      .filter((x) => x.address && !x.closed)
-      .map((x) =>
-        tile(
-          gname(x.g) + ' • ' + x.address,
-          x.date +
-            ' ' +
-            x.time +
-            ' • تحرّك قبل ' +
-            (x.travel || 0) +
-            ' د • صافي تقديري ' +
-            fmt(x.terms.price - x.fare),
-          () => send('', 'geo:0,0?q=' + encodeURIComponent(x.address)),
-          'map-pin',
+    '<h2>زيارات منزلية</h2>' +
+    hint('الزيارة هي أي حصة متسجل لها عنوان. اضغط عليها علشان تفتح الخريطة.') +
+    (box(
+      lessons()
+        .filter((x) => x.address && !x.closed)
+        .map((x) =>
+          tile(
+            gname(x.g) + ' • ' + x.address,
+            dayLabel(x.date) +
+              ' ' +
+              hourLabel(x.time) +
+              ' • تحرّك قبل ' +
+              (x.travel || 0) +
+              ' د' +
+              (can('finance') ? ' • صافي تقديري ' + fmt(x.terms.price - x.fare) : ''),
+            () => send('', 'geo:0,0?q=' + encodeURIComponent(x.address)),
+            'map-pin',
+          ),
         ),
-      )
-      .join('') || empty('أضف عنوان زيارة في موعد المجموعة')
+    ) || empty('أضف عنوان زيارة في موعد المجموعة'))
   )
 }
 function guardian(s, i = -1) {
   const parents = s.parents || [],
     p = parents[i] || {}
   form(
-    'ولي أمر',
+    i < 0 ? 'ولي أمر تاني' : p.name,
     [
       ['name', 'الاسم', 'text', p.name, true],
       ['phone', 'الهاتف', 'tel', p.phone, true],
@@ -3038,8 +4814,25 @@ function discount(s) {
 }
 function bookings() {
   b.require('book')
-  const bookings = all('booking').filter((x) => !get('group', x.g)?.archived && can('book', x.g))
+  const rows = all('booking').filter((x) => !get('group', x.g)?.archived && can('book', x.g)),
+    settled = (x) => ['مؤكد', 'اعتذار'].includes(x.status),
+    open = rows
+      .filter((x) => !settled(x))
+      .sort((x, y) => (x.until || x.follow || '').localeCompare(y.until || y.follow || '')),
+    done = rows.filter(settled).reverse(),
+    firstOf = (g) =>
+      open.filter((y) => y.status === 'انتظار' && y.g === g).sort((x, y) => x.at.localeCompare(y.at))[0]
+  const line = (x) =>
+    recordTile(
+      x,
+      x.name,
+      [x.status, gname(x.g), dayLabel(x.until || x.follow)].filter(Boolean).join(' • '),
+      () => booking(x),
+      'calendar-clock',
+      x.status === 'انتظار' && firstOf(x.g)?.id === x.id ? badge('أول الانتظار') : '',
+    )
   return (
+    '<h2>الحجوزات</h2>' +
     primary('استفسار جديد', () =>
       form(
         'استفسار',
@@ -3055,10 +4848,8 @@ function bookings() {
     ) +
     groups()
       .map((g) => {
-        const first = bookings
-          .filter((x) => x.g === g.id && x.status === 'انتظار')
-          .sort((a, b) => a.at.localeCompare(b.at))[0]
-        const held = bookings.filter((x) => x.g === g.id && x.status === 'مؤقت' && x.until >= day()).length
+        const first = firstOf(g.id),
+          held = open.filter((x) => x.g === g.id && x.status === 'مؤقت' && x.until >= day()).length
         if (!first || held + b.members(g.id).length >= g.capacity) return ''
         return tile(
           'مقعد متاح • ' + g.name,
@@ -3072,23 +4863,14 @@ function bookings() {
         )
       })
       .join('') +
-    bookings
-      .map((x) =>
-        recordTile(
-          x,
-          x.name,
-          x.status + ' • ' + gname(x.g) + ' • ' + (x.until || x.follow),
-          () => booking(x),
-          'calendar-clock',
-          x.status === 'انتظار' &&
-            bookings
-              .filter((y) => y.status === 'انتظار' && y.g === x.g)
-              .sort((a, b) => a.at.localeCompare(b.at))[0]?.id === x.id
-            ? badge('أول الانتظار')
-            : '',
-        ),
-      )
-      .join('')
+    (box(open.map(line)) || empty('مفيش حجوزات مفتوحة')) +
+    (done.length
+      ? '<details class="more"><summary>حجوزات انتهت • ' +
+        done.length +
+        '</summary>' +
+        box(done.map(line)) +
+        '</details>'
+      : '')
   )
 }
 function booking(x) {
@@ -3354,13 +5136,14 @@ function reportFilter(f) {
       ['to', 'إلى', 'date', f.to],
       commonGroup(),
       ['s', 'الطالب', [['', 'الكل'], ...options(students())]],
+      ['more', 'فلاتر تانية', 'more'],
+      ['method', 'الدفع', ['', ...methods]],
       ['branch', 'الفرع'],
       ['subject', 'المادة'],
       ['family', 'الأسرة'],
       ['box', 'الخزنة'],
-      ['method', 'الدفع', ['', ...methods]],
     ],
-    (v) => go(accounts, v),
+    (v) => go(filtered, v),
     'عرض',
   )
 }
@@ -3429,15 +5212,15 @@ function monthly(month) {
   b.require('finance')
   const from = month + '-01',
     to = monthEnd(from),
-    rows = reportRows({ from, to })
-  const t = totals(rows)
-  let groupsById = new Map()
-  for (let r of rows) {
+    rows = reportRows({ from, to }),
+    t = totals(rows),
+    byGroup = new Map()
+  for (const r of rows) {
     const g = r.g || ''
-    if (!groupsById.has(g)) groupsById.set(g, [])
-    groupsById.get(g).push(r)
+    if (!byGroup.has(g)) byGroup.set(g, [])
+    byGroup.get(g).push(r)
   }
-  let values = [
+  const values = [
     ['صافي النقد', t.cash],
     ['الرسوم', t.fee],
     ['المصروفات والتكلفة والاتفاقات', t.expense + t.cost + t.due],
@@ -3446,50 +5229,56 @@ function monthly(month) {
   const max = Math.max(1, ...values.map((x) => Math.abs(x[1])))
   return (
     '<h2>ملخص الشهر</h2>' +
-    wrap(
-      btn('السابق', () => replace(monthly, addDays(from, -1).slice(0, 7))),
-      btn(month, () =>
-        form('اختيار الشهر', [['m', 'الشهر', 'month', month, true]], (v) => replace(monthly, v.m)),
-      ),
-      btn('التالي', () => replace(monthly, addDays(to, 1).slice(0, 7))),
-    ) +
+    monthBar(month, (m) => replace(monthly, m)) +
     '<section>' +
     values
       .map(
         ([title, amount]) =>
-          btn(title + ' • ' + fmt(amount), () => go(entries, rows, title), '', 'link') +
+          '<div class="row"><small class="grow">' +
+          e(title) +
+          '</small><b>' +
+          e(fmt(amount)) +
+          '</b></div>' +
           (hide ? '' : meter((Math.abs(amount) * 100) / max)),
       )
       .join('') +
+    btn('كل حركات الشهر', () => go(entries, rows, 'حركات ' + monthName(month)), 'list-checks', 'soft full') +
     '</section>' +
     head('الربح حسب المجموعة') +
-    [...groupsById]
-      .map(([g, items]) =>
+    (box(
+      [...byGroup].map(([g, items]) =>
         tile(
           g ? gname(g) : 'غير موزع',
-          fmt(totals(items).profit),
+          items.length + ' حركة',
           () => go(entries, items, g ? gname(g) : 'غير موزع'),
           'receipt',
+          '<b class="amount">' + e(fmt(totals(items).profit)) + '</b>',
         ),
-      )
-      .join('')
+      ),
+    ) || empty('مفيش حركات في الشهر ده')) +
+    '<small>الربح عند استحقاق الرسوم، بعد التكلفة والمصروفات ونصيب الشركاء. قيمة الباقة عند التفعيل.</small>'
   )
 }
-function charge() {
+function charge(id) {
   form(
     'رسوم على طالب',
     [
-      ['s', 'الطالب', options(students()), null, true],
-      commonGroup(),
+      studentField(id),
       ['label', 'البيان', ['امتحان', 'مذكرة', 'حصة', 'قسط', 'رصيد سابق', 'أخرى']],
       ['fee', 'المبلغ', 'cash', '', true],
+      ['more', 'المجموعة والتاريخ', 'more'],
+      commonGroup(),
       ['date', 'الاستحقاق', 'date', day(), true],
     ],
     (v) =>
-      confirmDo('اعتماد الرسوم', sname(v.s) + ' • ' + fmt(v.fee), () =>
+      confirmDo('اعتماد الرسوم', sname(v.s) + ' • ' + v.label + ' • ' + fmt(v.fee), () =>
         b.commit('finance', [{ ...v, t: 'entry', id: uid() }], 'رسوم'),
       ),
+    'مراجعة',
   )
+  const pick = () => (fieldOf('g').value = homeGroup(fieldOf('s').value) || '')
+  fieldOf('s').onchange = pick
+  pick()
 }
 function expense(l) {
   form(
@@ -3497,13 +5286,17 @@ function expense(l) {
     [
       ['label', 'الفئة', ['طباعة', 'انتقال', 'إيجار', 'رواتب', 'أخرى']],
       ['expense', 'المبلغ', 'cash', '', true],
+      ['repeat', 'ذكّرني كل شهر', 'check'],
+      ['more', 'تاريخ أو ملاحظة أو مرفق', 'more'],
+      ['date', 'التاريخ', 'date', day(), true],
       !l && commonGroup(),
-      ['box', 'الخزنة', 'text', 'الرئيسية'],
       ['ref', 'ملاحظة'],
       ['file', 'مرفق اختياري', 'file'],
-      ['repeat', 'ذكّرني كل شهر', 'check'],
+      ['box', 'الخزنة', 'text', 'الرئيسية'],
     ],
     async (v) => {
+      check(v.expense > 0, 'اكتب المبلغ')
+      check(v.date <= day(), 'راجع تاريخ المصروف')
       if (l) {
         v.l = l.id
         v.g = l.g
@@ -3513,6 +5306,7 @@ function expense(l) {
         b.commit('finance', [{ ...v, t: 'entry', id: uid(), cash: -v.expense }], 'مصروف'),
       )
     },
+    'مراجعة',
   )
 }
 function entryInfo(r) {
@@ -3859,21 +5653,39 @@ function exportTable(name, rows, type = 'Excel') {
   else saveFile(name + '.csv', 'text/csv', csv(rows))
 }
 function exportStudents(people = students()) {
+  const placed = (s) =>
+    all('member', 's', s.id)
+      .filter((m) => active(m, day()) && can('read', m.g, s.id) && !get('group', m.g)?.archived)
+      .map((m) => gname(m.g))
+      .join(' • ')
   form(
     'تصدير الكشف',
     [
       ['type', 'الصيغة', ['Excel', 'CSV']],
-      ['phone', 'تضمين الهاتف', 'check'],
+      ['phone', 'تضمين أرقام الهواتف', 'check'],
     ],
     (v) =>
       exportTable(
         'الطلاب',
-        [header, ...people.map((s) => [s.name, v.phone ? s.phone : '', s.grade, s.code])],
+        [
+          [...header, 'المجموعة', ...(v.phone ? ['هاتف الطالب'] : [])],
+          ...people.map((s) => [
+            s.name,
+            v.phone ? s.phone : '',
+            s.grade,
+            s.code,
+            placed(s),
+            ...(v.phone ? [s.studentPhone] : []),
+          ]),
+        ],
         v.type,
       ),
+    'تصدير',
+    hint(people.length + ' طالب'),
   )
 }
 function importFile(target) {
+  if (!groups().length) return groupForm()
   form(
     'استيراد طلاب',
     [
@@ -3882,42 +5694,28 @@ function importFile(target) {
     ],
     async (v) => {
       check(v.file.size <= 5000000, 'الحد ٥ ميجا')
-      let [columns, ...data] = sheet(new Uint8Array(await v.file.arrayBuffer()))
+      const [columns, ...data] = sheet(new Uint8Array(await v.file.arrayBuffer()))
       check(columns && data.length, 'لم يتم العثور على صفوف')
-      let cols = columns.map((x, i) => [i, x])
+      const cols = columns.map((x, i) => [i, x || 'عمود ' + (i + 1)]),
+        guess = (words, i) => {
+          const found = columns.findIndex((x) => words.test(norm(x)))
+          return found < 0 ? (i && columns.length <= i ? '' : i) : found
+        },
+        likely = [/اسم|name/, /هاتف|تليفون|موبايل|رقم|phone|mobile/, /صف|مرحله|grade|class/, /كود|code/]
       form(
         'مطابقة الأعمدة',
         ['name', 'phone', 'grade', 'code'].map((k, i) => [
           k,
           header[i],
           i ? [['', 'تجاهل'], ...cols] : cols,
-          i,
+          guess(likely[i], i),
         ]),
         (map) => {
           const { accepted, errors } = previewImport(data, map, students())
           form(
             'مراجعة الاستيراد',
             [],
-            () => {
-              check(accepted.length, 'لا توجد صفوف جديدة')
-              const g = v.g,
-                start = day(),
-                held = all('booking', 'g', g).filter((x) => x.status === 'مؤقت' && x.until >= start)
-              check(
-                get('group', g).capacity >= accepted.length + b.members(g).length + held.length,
-                'عدّل السعة قبل الاستيراد',
-              )
-              let serial = cfg().serial || 0,
-                out = []
-              for (let row of accepted) {
-                let id = uid()
-                out.push(
-                  { ...row, t: 'student', id, start, code: String(1000 + ++serial), token: uid() },
-                  { t: 'member', s: id, g, id: uid(), start },
-                )
-              }
-              b.commit('roster', [...out, { ...cfg(), serial }], 'استيراد')
-            },
+            () => addStudents(v.g, accepted, 'استيراد'),
             'إضافة ' + accepted.length + ' طالب',
             '<p>المرفوض ' +
               errors.length +
@@ -3936,8 +5734,94 @@ function importFile(target) {
       )
     },
     'التالي',
-    can('export') ? btn('قالب Excel', () => exportTable('قالب', [header]), 'download') : '',
+    hint('أول صف في الملف لازم يكون عناوين الأعمدة.') +
+      (can('export') ? btn('قالب Excel', () => exportTable('قالب', [header]), 'download') : ''),
   )
+}
+function addStudents(g, rows, label) {
+  check(rows.length, 'لا توجد صفوف جديدة')
+  const start = day(),
+    held = all('booking', 'g', g).filter((x) => x.status === 'مؤقت' && x.until >= start),
+    group = get('group', g),
+    need = rows.length + b.members(g).length + held.length,
+    out = []
+  // The owner already sees the new count, so a full group grows instead of blocking the list.
+  if (group.capacity < need) {
+    check(owner(), 'عدّل السعة قبل الاستيراد')
+    out.push({ ...group, capacity: need })
+  }
+  let serial = cfg().serial || 0
+  for (const { similar, ...row } of rows) {
+    const id = uid()
+    out.push(
+      {
+        ...row,
+        grade: row.grade || group.grade,
+        t: 'student',
+        id,
+        start,
+        code: String(1000 + ++serial),
+        token: uid(),
+      },
+      { t: 'member', s: id, g, id: uid(), start },
+    )
+  }
+  b.commit('roster', [...out, { ...cfg(), serial }], label)
+  toast('اتضاف ' + rows.length + ' طالب')
+}
+// One student per line: a name, then a phone number when there is one.
+function parseNames(text) {
+  return text
+    .split('\n')
+    .map((line) => {
+      const clean = digits(line).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ''),
+        phone = clean.match(/(\+|00)?\d[\d\s-]{5,17}\d/)?.[0] || ''
+      const name = clean
+        .replace(phone, ' ')
+        .replace(/^\s*\d{1,3}\s*[-.)•–:\\/]*\s*/, '')
+        .replace(/[\t,،;|]+/g, ' ')
+        .replace(/^[\s•*–.-]+|[\s•–.:-]+$/g, '')
+        .replace(/\s+/g, ' ')
+      return [name, phone]
+    })
+    .filter((x) => x[0] || x[1])
+}
+function pasteStudents(g) {
+  if (!groups().length) return groupForm()
+  form(
+    'لصق قايمة أسماء',
+    [
+      ['g', 'المجموعة', options(groups()), g, true],
+      ['names', 'اكتب كل طالب في سطر، ورقم ولي الأمر جنبه لو موجود', 'area', '', true],
+    ],
+    (v) => {
+      const { accepted, errors } = previewImport(parseNames(v.names), { name: 0, phone: 1 }, students()),
+        // The same line typed again on another day is a new decision, not a repeated file.
+        rows = accepted.map(({ importKey, ...x }) => x),
+        full = get('group', v.g).capacity < rows.length + b.members(v.g).length
+      form(
+        'مراجعة الأسماء',
+        [],
+        () => addStudents(v.g, rows, 'إضافة أسماء'),
+        'إضافة ' + rows.length + ' طالب',
+        hint(gname(v.g) + (full ? ' • السعة هتزيد علشان تكفي العدد' : '')) +
+          table(
+            ['الاسم', 'الهاتف', 'تنبيه'],
+            rows.map((x) => [x.name, x.phone, x.similar ? 'اسم أو رقم مشابه موجود' : '']),
+          ) +
+          (errors.length
+            ? '<p>سطور محتاجة مراجعة</p>' +
+              table(
+                ['سطر', 'الاسم', 'الهاتف', 'المشكلة'],
+                errors.map(([n, ...x]) => [n - 1, ...x]),
+              )
+            : ''),
+      )
+    },
+    'مراجعة',
+    hint('مثال: أحمد محمد 01012345678 — تقدر تنسخ القايمة من واتساب أو إكسل وتلصقها هنا.'),
+  )
+  fieldOf('names').rows = 8
 }
 async function attachment(file, image = false) {
   if (!file) return null
@@ -4173,14 +6057,28 @@ function settings(section) {
       tr('بيانات المدرّس', 'Teacher profile'),
       'name specialty center contact location logo clearLogo sign color',
     ],
-    display: [tr('المظهر واللغة', 'Display and language'), 'language fontFace fontScale fontPreview theme'],
+    display: [
+      tr('المظهر واللغة', 'Display and language'),
+      'mode language fontFace fontScale fontPreview theme',
+    ],
     security: [tr('الرمز والبصمة', 'PIN and biometrics'), 'pin bio timeout'],
-    ledger: [tr('تفضيلات الدفتر', 'Ledger preferences'), 'currency tz stock visits bookings'],
+    ledger: [tr('تفضيلات الدفتر', 'Ledger preferences'), 'currency tz scoring stock visits bookings'],
     backup: [tr('تذكير النسخ', 'Backup reminders'), 'remind'],
     alerts: [tr('الإشعارات', 'Notifications'), 'alerts lead notify'],
   }
   const [title, keys] = sections[section]
   const fields = [
+    [
+      'mode',
+      english() ? 'Appearance' : 'المظهر',
+      [
+        // The Android window follows the choice made here, not the system theme.
+        !device && ['', english() ? 'Follow the device' : 'حسب الجهاز'],
+        ['light', english() ? 'Light' : 'فاتح'],
+        ['dark', english() ? 'Dark' : 'غامق'],
+      ].filter(Boolean),
+      c.mode || (device ? 'light' : ''),
+    ],
     [
       'language',
       'لغة التطبيق • Language',
@@ -4265,9 +6163,9 @@ function settings(section) {
       space === 'main' && ['notify', 'تنبيه التحرك للزيارات • توقيت تقريبي حسب النظام', 'check', c.notify],
     device && space === 'main' && ['alerts', 'تذكير الحصص والمراجعات والامتحانات', 'check', c.alerts],
     device && space === 'main' && ['lead', 'قبل الموعد بالدقائق', 'int', c.lead ?? 60],
-    ...['stock', 'visits', 'bookings'].map((k, i) => [
+    ...['scoring', 'stock', 'visits', 'bookings'].map((k, i) => [
       k,
-      ['إظهار المخزون', 'إظهار الزيارات', 'إظهار الحجوزات'][i],
+      ['إظهار أزرار التقييم في كشف الحصة', 'إظهار المخزون', 'إظهار الزيارات', 'إظهار الحجوزات'][i],
       'check',
       c[k] !== false,
     ]),
@@ -4405,6 +6303,8 @@ function login() {
 function users() {
   b.require('owner')
   return (
+    '<h2>المستخدمين</h2>' +
+    hint('كل مستخدم له رمز وصلاحيات على قد شغله، ومن غير ما يشوف باقي الدفتر.') +
     primary(
       'دعوة مستخدم',
       () => {
@@ -4558,29 +6458,35 @@ function question(q = {}) {
 }
 function exams(g) {
   b.require('grade', g)
+  const rows = all('exam')
+    .filter((x) => (!g || x.g === g) && can('grade', x.g))
+    .sort((x, y) => (y.date + (y.time || '')).localeCompare(x.date + (x.time || '')))
   return (
     '<h2>الامتحانات</h2>' +
+    (g ? hint(gname(g)) : '') +
+    primary('امتحان جديد', () => newExam(g), 'plus') +
     wrap(
+      g ? btn('كشف الدرجات', () => go(gradesSheet, g), 'clipboard-list') : '',
       btn('بنك الأسئلة', () => go(bank), 'book-open'),
-      btn('امتحان جديد', () => newExam(g), 'plus', 'primary'),
     ) +
-    all('exam')
-      .filter((x) => (!g || x.g === g) && can('grade', x.g))
-      .map((x) =>
-        recordTile(
+    (box(
+      rows.map((x) => {
+        const n = all('result', 'g', x.g).filter((r) => r.exam === x.id).length
+        return recordTile(
           x,
           x.name,
-          gname(x.g) + ' • ' + x.date,
+          [!g && gname(x.g), dayLabel(x.date), n ? 'اترصد ' + n : ''].filter(Boolean).join(' • '),
           () => go(examPage, x.id),
           'file-text',
-          badge(x.published ? 'معتمد' : 'خاص'),
-        ),
-      )
-      .join('')
+          badge(x.published ? 'معتمد' : n ? 'لسه متعتمدش' : 'من غير درجات'),
+        )
+      }),
+    ) || empty('لسه مفيش امتحانات'))
   )
 }
 function newExam(g) {
-  let questions = all('question')
+  check(groups().length, 'أضف مجموعة أولًا')
+  const questions = all('question')
   form(
     'إعداد الامتحان',
     [
@@ -4588,45 +6494,57 @@ function newExam(g) {
       ['name', 'الاسم', 'text', '', true],
       ['date', 'التاريخ', 'date', day(), true],
       ['time', 'الساعة', 'time', '16:00', true],
+      ['max', 'الدرجة الكلية', 'int', 20],
+      ['more', questions.length ? 'أسئلة من البنك والمدة' : 'المدة والتعليمات', 'more'],
       ['duration', 'الدقائق', 'int', 60, true],
       ['instructions', 'التعليمات', 'area'],
-      ['max', 'الدرجة الكلية عند الإدخال اليدوي', 'int', 20],
-      ['count', 'عدد أسئلة عشوائية • صفر للاختيار اليدوي', 'int', 0],
-      ['lesson', 'قيد الدرس'],
-      ['subject', 'قيد المادة'],
-      ['grade', 'قيد الصف'],
-      ['level', 'قيد الصعوبة', ['', 'سهل', 'متوسط', 'صعب']],
-      ...questions.map((q, i) => ['q' + i, q.name, 'check']),
+      ...(questions.length
+        ? [
+            ['count', 'عدد أسئلة عشوائية • صفر للاختيار اليدوي', 'int', 0],
+            ['lesson', 'قيد الدرس'],
+            ['subject', 'قيد المادة'],
+            ['grade', 'قيد الصف'],
+            ['level', 'قيد الصعوبة', ['', 'سهل', 'متوسط', 'صعب']],
+            ...questions.map((q, i) => ['q' + i, q.name, 'check']),
+          ]
+        : []),
     ],
     (v) => {
-      let qs = v.count
+      const qs = v.count
         ? shuffle(
             questions.filter((q) =>
               ['lesson', 'subject', 'level', 'grade'].every((k) => !v[k] || q[k] === v[k]),
             ),
           ).slice(0, v.count)
         : questions.filter((q, i) => v['q' + i])
-      check(qs.length >= v.count, 'المتاح ' + qs.length + ' أسئلة فقط')
+      check(qs.length >= (v.count || 0), 'المتاح ' + qs.length + ' أسئلة فقط')
       check(v.duration && (qs.length || v.max), 'راجع المدة والدرجة')
-      let x = { ...v, t: 'exam', id: uid(), models: forms(qs), max: qs.length ? sum(qs, 'points') : v.max }
-      confirmDo('تثبيت الامتحان', v.name + ' • ' + qs.length + ' سؤال • ' + x.max + ' درجة', () => {
-        b.commit('grade', [x], 'امتحان')
-        go(examPage, x.id)
-      })
+      const x = { ...v, t: 'exam', id: uid(), models: forms(qs), max: qs.length ? sum(qs, 'points') : v.max }
+      confirmDo(
+        'تثبيت الامتحان',
+        [v.name, qs.length && qs.length + ' سؤال', x.max + ' درجة', fullDay(v.date) + ' ' + hourLabel(v.time)]
+          .filter(Boolean)
+          .join(' • '),
+        () => {
+          b.commit('grade', [x], 'امتحان')
+          go(examPage, x.id)
+        },
+      )
     },
+    'مراجعة',
   )
 }
 function examPage(id, code = 'A') {
-  let x = get('exam', id)
+  const x = get('exam', id)
   b.require('grade', x.g)
-  let q = x.models[code],
+  const q = x.models[code],
     ss = members(x.g, x.date),
-    results = all('result').filter((r) => r.exam === id),
+    results = all('result', 'g', x.g).filter((r) => r.exam === id),
     list = rank(results),
     wrong = {}
-  for (let r of list)
+  for (const r of list)
     r.scores?.forEach((p, i) => {
-      let item = x.models[r.code][i]
+      const item = x.models[r.code][i]
       if (p < item.points) wrong[item.name] = (wrong[item.name] || 0) + 1
     })
   const distribution = [0, 0, 0, 0]
@@ -4634,57 +6552,79 @@ function examPage(id, code = 'A') {
   return (
     '<h2>' +
     e(x.name) +
-    '</h2>' +
+    '</h2><div class="row">' +
     badge(x.published ? 'معتمد' : 'نتائج خاصة') +
-    tabs(examForms, examForms.indexOf(code), (i) => replace(examPage, id, examForms[i])) +
-    wrap(
-      q.length
-        ? btn('الأسئلة', () => go(examPaper, x, code, false), 'printer') +
-            btn('المفتاح', () => go(examPaper, x, code, true), 'check') +
-            btn(
-              'ورقة تظليل',
-              () =>
-                go(() =>
-                  paper(
-                    'تظليل ' + code,
-                    '<img style="width:100%;max-height:230mm;object-fit:contain" src="' +
-                      answerSheet(x, code).toDataURL() +
-                      '">',
-                  ),
-                ),
-              'scan-line',
-            ) +
-            (!x.published ? btn('تصحيح OMR', () => omr(x, code), 'scan-line') : '')
-        : '',
-      btn('المؤقت', () => examTimer(x), 'timer'),
-      !x.published ? btn('إدخال جماعي', () => gradesGrid(x, ss, code), 'layout-grid') : '',
-      list.length && !x.published
-        ? btn(
-            'اعتماد',
-            () =>
-              confirmDo('نشر النتائج محليًا', 'تظهر الدرجات المرصودة للحسابات المرتبطة، ويُقفل التعديل.', () =>
-                b.commit('grade', [{ ...x, published: true }], 'اعتماد النتائج'),
-              ),
-            'check',
-            'primary',
-          )
-        : '',
+    '<small class="grow">' +
+    e(
+      [gname(x.g), dayLabel(x.date), x.time && hourLabel(x.time), 'من ' + x.max].filter(Boolean).join(' • '),
     ) +
+    '</small></div>' +
+    (!x.published
+      ? wrap(
+          btn('إدخال جماعي', () => gradesGrid(x, ss, code), 'layout-grid', list.length ? 'soft' : 'primary'),
+          list.length
+            ? btn(
+                'اعتماد',
+                () =>
+                  confirmDo(
+                    'نشر النتائج محليًا',
+                    'تظهر الدرجات المرصودة للحسابات المرتبطة، ويُقفل التعديل.',
+                    () => b.commit('grade', [{ ...x, published: true }], 'اعتماد النتائج'),
+                  ),
+                'check',
+                'primary',
+              )
+            : '',
+        )
+      : wrap(
+          can('report', x.g)
+            ? btn('ابعت النتيجة للأسر', () => familyQueue(x.g, 'نتيجة'), 'message-circle', 'primary')
+            : '',
+          btn('كشف الدرجات', () => go(gradesSheet, x.g), 'clipboard-list'),
+        )) +
+    (q.length
+      ? tabs(examForms, examForms.indexOf(code), (i) => replace(examPage, id, examForms[i])) +
+        wrap(
+          btn('الأسئلة', () => go(examPaper, x, code, false), 'printer'),
+          btn('المفتاح', () => go(examPaper, x, code, true), 'check'),
+          btn(
+            'ورقة تظليل',
+            () =>
+              go(() =>
+                paper(
+                  'تظليل ' + code,
+                  '<img style="width:100%;max-height:230mm;object-fit:contain" src="' +
+                    answerSheet(x, code).toDataURL() +
+                    '">',
+                ),
+              ),
+            'scan-line',
+          ),
+          !x.published ? btn('تصحيح OMR', () => omr(x, code), 'scan-line') : '',
+        )
+      : '') +
     (list.length
-      ? '<section>نسبة النجاح ' +
+      ? '<section><div class="row"><span class="grow">نسبة النجاح</span><b>' +
         Math.round((list.filter((r) => r.total >= x.max / 2).length / list.length) * 100) +
         '٪ من ' +
         list.length +
+        '</b></div>' +
         table(['أقل من ٢٥٪', '٢٥–٤٩', '٥٠–٧٤', '٧٥ فأكثر'], [distribution]) +
-        table(
-          ['السؤال', 'أخطاء'],
-          Object.entries(wrong).sort((a, b) => b[1] - a[1]),
-        ) +
+        (Object.keys(wrong).length
+          ? table(
+              ['السؤال', 'أخطاء'],
+              Object.entries(wrong).sort((p, r) => r[1] - p[1]),
+            )
+          : '') +
         '</section>'
       : '') +
-    ss
-      .map((s) => {
-        let r = get('result', id + s.id)
+    head(
+      'الطلاب',
+      btn('المؤقت', () => examTimer(x), 'timer', 'link'),
+    ) +
+    box(
+      ss.map((s) => {
+        const r = get('result', id + s.id)
         return tile(
           s.name,
           r
@@ -4695,8 +6635,8 @@ function examPage(id, code = 'A') {
           () => (x.published ? go(profile, s.id, 3) : gradeOne(x, s, code)),
           'graduation-cap',
         )
-      })
-      .join('')
+      }),
+    )
   )
 }
 function examPaper(x, code, key) {
@@ -4935,33 +6875,33 @@ function curriculum(g) {
 }
 const hwStatus = ['لم يحِن موعده', 'مسلّم', 'متأخر', 'غير مسلّم', 'معفى']
 function homework(g, l) {
-  let ss = members(g),
+  const ss = members(g),
     lesson = get('lesson', l)
   return (
     '<h2>الواجبات</h2>' +
+    hint(gname(g)) +
     (lesson
       ? btn(
-          'تسجيل الدرس',
-          () =>
-            form('موضوع الحصة', [['topic', 'الدرس', 'text', lesson.topic]], (v) =>
-              b.commit('teach', [{ ...lesson, ...v }], 'درس'),
-            ),
+          lesson.topic ? 'الدرس: ' + lesson.topic : 'تسجيل الدرس',
+          () => lessonTopic(lesson),
           'book-open',
           'soft full',
         )
       : '') +
-    primary('واجب جديد', () =>
+    primary('واجب جديد', () => {
+      check(ss.length, 'ضيف طلاب للمجموعة الأول')
       form(
-        'تكليف',
+        'واجب جديد',
         [
           ['name', 'الوصف والصفحات', 'area', '', true],
-          ['due', 'آخر موعد', 'date', addDays(day(), 3), true],
+          ['due', 'آخر موعد', 'date', nextLesson(g, l)?.date || addDays(day(), 3), true],
+          ['more', 'الدرجة والمرفق والطلاب', 'more'],
           ['max', 'الدرجة', 'int', 10],
           ['file', 'مرفق', 'file'],
           ...ss.map((s, i) => ['s' + i, s.name, 'check', true]),
         ],
         async (v) => {
-          let targets = ss.filter((_, i) => v['s' + i]).map((s) => s.id)
+          const targets = ss.filter((_, i) => v['s' + i]).map((s) => s.id)
           check(targets.length, 'اختر الطلاب')
           b.commit(
             'teach',
@@ -4981,11 +6921,23 @@ function homework(g, l) {
             'واجب',
           )
         },
-      ),
-    ) +
-    all('hw', 'g', g)
-      .map((x) => recordTile(x, x.name, x.due, () => go(hwPage, x.id), 'notebook-pen'))
-      .join('')
+      )
+    }) +
+    (box(
+      all('hw', 'g', g)
+        .slice()
+        .sort((x, y) => y.due.localeCompare(x.due))
+        .map((x) => {
+          const done = x.targets.filter((s) => [1, 2].includes(hwResult(x, s).status)).length
+          return recordTile(
+            x,
+            x.name,
+            'آخر موعد ' + dayLabel(x.due) + ' • سلّم ' + done + ' من ' + x.targets.length,
+            () => go(hwPage, x.id),
+            'notebook-pen',
+          )
+        }),
+    ) || empty('لسه مفيش واجبات'))
   )
 }
 function hwResult(h, s) {
@@ -4993,43 +6945,84 @@ function hwResult(h, s) {
   return !r.status && h.due < day() ? { ...r, status: 3 } : r
 }
 function hwPage(id) {
-  let h = get('hw', id),
-    a = h.targets.map((s) => hwResult(h, s))
+  const h = get('hw', id),
+    rows = h.targets
+      .filter((s) => get('student', s) && !get('student', s).trash)
+      .map((s) => hwResult(h, s))
+      .sort((x, y) => byName(get('student', x.s), get('student', y.s))),
+    left = rows.filter((x) => !get('task', x.id))
+  const save = (r, data) => {
+    b.commit('teach', [{ ...r, ...data }], 'تسليم')
+    refresh()
+  }
+  const edit = (r) =>
+    form(
+      sname(r.s),
+      [
+        ['status', 'الحالة', hwStatus.map((x, i) => [i, x]), r.status],
+        ['score', 'الدرجة من ' + h.max, 'text', r.score],
+        ['note', 'ملاحظة', 'area', r.note],
+      ],
+      (v) => {
+        v.score = v.score === '' ? null : +digits(v.score)
+        check(v.score == null || (v.score >= 0 && v.score <= h.max), 'راجع الدرجة')
+        b.commit('teach', [{ ...r, ...v, status: +v.status }], 'تسليم')
+      },
+    )
   return (
     '<h2>' +
     e(h.name) +
     '</h2>' +
-    primary('تحديث الجميع', () =>
-      form('إدخال جماعي', [['status', 'حالة غير المرصود', hwStatus.map((x, i) => [i, x]), 1]], (v) =>
-        b.commit(
-          'teach',
-          a.filter((x) => !get('task', x.id)).map((x) => ({ ...x, status: +v.status })),
-          'واجبات',
-        ),
-      ),
+    hint(gname(h.g) + ' • آخر موعد ' + dayLabel(h.due)) +
+    wrap(
+      left.length
+        ? btn(
+            'تحديث الجميع',
+            () =>
+              form('إدخال جماعي', [['status', 'حالة غير المرصود', hwStatus.map((x, i) => [i, x]), 1]], (v) =>
+                b.commit(
+                  'teach',
+                  left.map((x) => ({ ...x, status: +v.status })),
+                  'واجبات',
+                ),
+              ),
+            'list-checks',
+            'primary',
+          )
+        : '',
+      h.file ? btn('المرفق', () => saveAttachment(h.file), 'download') : '',
     ) +
-    a
-      .map((r) =>
-        tile(
-          sname(r.s),
-          hwStatus[r.status] + ' • ' + (r.score ?? '—'),
-          () =>
-            form(
-              'تسليم',
-              [
-                ['status', 'الحالة', hwStatus.map((x, i) => [i, x]), r.status],
-                ['score', 'الدرجة من ' + h.max, 'text', r.score],
-                ['note', 'ملاحظة', 'area', r.note],
-              ],
-              (v) => {
-                v.score = v.score === '' ? null : +digits(v.score)
-                check(v.score == null || (v.score >= 0 && v.score <= h.max), 'راجع الدرجة')
-                b.commit('teach', [{ ...r, ...v, status: +v.status }], 'تسليم')
-              },
-            ),
-          'list-checks',
-        ),
-      )
+    rows
+      .map((r) => {
+        const held = get('task', r.id)
+        return (
+          '<section class="roll"><div class="row"><div class="grow"><strong>' +
+          e(sname(r.s)) +
+          '</strong><small>' +
+          e(
+            [
+              held ? hwStatus[r.status] : r.status ? 'فات الميعاد' : '',
+              r.score != null && r.score + ' / ' + h.max,
+              r.note,
+            ]
+              .filter(Boolean)
+              .join(' • '),
+          ) +
+          '</small></div>' +
+          icon('pencil', 'درجة وملاحظة ' + sname(r.s), () => edit(r)) +
+          '</div><div class="states">' +
+          [
+            [1, 'سلّم'],
+            [2, 'متأخر'],
+            [3, 'مسلّمش'],
+          ]
+            .map(([k, label]) =>
+              btn(label, () => save(r, { status: k }), '', held && r.status === k ? 'chosen state' + k : ''),
+            )
+            .join('') +
+          '</div></section>'
+        )
+      })
       .join('')
   )
 }
@@ -5066,31 +7059,41 @@ function stats(s, from = '', to = '9999-12-31') {
   return { a, exams, scores, hw, present, late, part, ratios, delta, lessons }
 }
 function academic(s, section, from, to) {
-  let x = stats(s, from, to)
+  const x = stats(s, from, to)
   if (section === 'الواجبات')
     return (
       x.hw
+        .slice()
+        .sort((p, q) => q.h.due.localeCompare(p.h.due))
         .map(
           (r) =>
-            '<section><b>' +
+            '<section><div class="row"><b class="grow">' +
             e(r.h.name) +
-            '</b><p>' +
-            e(r.h.due + ' • ' + hwStatus[r.status] + ' • ' + (r.score ?? '—')) +
-            '</p>' +
-            e(r.note) +
+            '</b>' +
+            badge(hwStatus[r.status]) +
+            '</div><small>' +
+            e([r.h.due, r.score != null && r.score + ' / ' + r.h.max, r.note].filter(Boolean).join(' • ')) +
+            '</small>' +
             (r.h.file ? btn('المرفق', () => saveAttachment(r.h.file), 'download') : '') +
             '</section>',
         )
         .join('') || empty('لا واجبات')
     )
   if (section === 'الامتحانات')
-    return table(
-      ['الامتحان', 'النتيجة'],
-      x.exams.map((r) => [
-        get('exam', r.exam).name,
-        r.status === 'مرصود' ? r.total + ' / ' + r.max : r.status,
-      ]),
-    )
+    return x.exams.length
+      ? table(
+          ['الامتحان', 'التاريخ', 'النتيجة'],
+          x.exams
+            .slice()
+            .reverse()
+            .map((r) => [
+              get('exam', r.exam).name,
+              r.date,
+              r.status === 'مرصود' ? r.total + ' / ' + r.max : r.status,
+            ]),
+        )
+      : empty('لسه مفيش نتايج معتمدة')
+  const due = x.hw.filter((r) => ![0, 4].includes(r.status))
   return (
     '<section><h3>الحضور ' +
     x.present +
@@ -5098,114 +7101,154 @@ function academic(s, section, from, to) {
     x.a.length +
     '</h3>' +
     meter((100 * x.present) / (x.a.length || 1)) +
-    'التأخير ' +
-    x.late +
-    ' • المشاركة ' +
-    x.part +
-    ' • واجبات مسلّمة ' +
-    x.hw.filter((r) => [1, 2].includes(r.status)).length +
-    ' من ' +
-    x.hw.filter((r) => ![0, 4].includes(r.status)).length +
-    '</section>' +
-    '<section><h3>الامتحانات</h3>' +
-    x.scores
-      .map(
-        (r, i) =>
-          '<small>' +
-          e(get('exam', r.exam).name + ' • ' + r.date + ' • ' + r.total + '/' + r.max) +
-          '</small>' +
-          meter(x.ratios[i]),
-      )
-      .join('') +
-    'التغير عن السابق • ' +
-    (x.delta == null ? '—' : x.delta + ' نقطة مئوية') +
-    '</section>' +
-    table(
-      ['الدرس', 'المكتسب', 'الأسئلة', 'المتابعة'],
-      [...x.lessons].map(([n, [v, max, count]]) => [
-        n,
-        v + '/' + max,
-        count,
-        v / max >= 0.75 ? 'نقطة قوة' : 'مراجعة',
-      ]),
-    )
+    '<small>' +
+    e(
+      [
+        x.late && 'التأخير ' + x.late,
+        x.part && 'المشاركة ' + x.part,
+        due.length &&
+          'واجبات مسلّمة ' + x.hw.filter((r) => [1, 2].includes(r.status)).length + ' من ' + due.length,
+      ]
+        .filter(Boolean)
+        .join(' • '),
+    ) +
+    '</small></section>' +
+    (x.scores.length
+      ? '<section><h3>الامتحانات</h3>' +
+        x.scores
+          .map(
+            (r, i) =>
+              '<small>' +
+              e(get('exam', r.exam).name + ' • ' + r.date + ' • ' + r.total + '/' + r.max) +
+              '</small>' +
+              meter(x.ratios[i]),
+          )
+          .join('') +
+        (x.delta == null ? '' : '<small>التغير عن السابق • ' + x.delta + ' نقطة مئوية</small>') +
+        '</section>'
+      : '') +
+    (x.lessons.size
+      ? table(
+          ['الدرس', 'المكتسب', 'الأسئلة', 'المتابعة'],
+          [...x.lessons].map(([n, [v, max, count]]) => [
+            n,
+            v + '/' + max,
+            count,
+            v / max >= 0.75 ? 'نقطة قوة' : 'مراجعة',
+          ]),
+        )
+      : '')
   )
 }
-function follow(g) {
-  let a = g ? members(g) : students(),
-    rules = cfg().rules || { absent: 3, late: 3, hw: 2, debt: 10000, days: 21 }
-  let rows = []
-  for (let s of a) {
-    let x = stats(s.id),
-      reasons = []
-    if (x.a.length >= rules.absent && x.a.slice(-rules.absent).every((r) => r.state === 3))
-      reasons.push('غياب متتالٍ ' + rules.absent)
-    if (x.late >= rules.late) reasons.push('تأخير ' + x.late)
-    if (x.hw.filter((r) => r.status === 3).length >= rules.hw) reasons.push('واجبات غير مسلّمة')
-    if (
-      x.ratios.length >= 3 &&
-      x.ratios.slice(-1)[0] < x.ratios.slice(-2)[0] &&
-      x.ratios.slice(-2)[0] < x.ratios.slice(-3)[0]
-    )
-      reasons.push('انخفاض آخر ٣ نتائج')
-    if (x.a.length && x.a.slice(-1)[0].date < addDays(day(), -rules.days))
-      reasons.push('انقطاع منذ ' + x.a.slice(-1)[0].date)
-    if (can('finance') && !hide && b.balance(s.id).debt >= rules.debt) reasons.push('مراجعة السداد')
-    let id = s.id + reasons.join() + (x.a.slice(-1)[0]?.id || ''),
-      existing = get('follow', id)
-    if (reasons.length && (!existing || existing.until <= day()))
-      rows.push(
-        tile(
-          s.name,
-          reasons.join(' • '),
-          () =>
-            form(
-              'خطة المتابعة',
-              [
-                ['until', 'تأجيل حتى • فارغ للإغلاق', 'date'],
-                ['plan', 'الإجراء', 'area', 'مراجعة السجل والتواصل الفردي'],
-              ],
-              (v) =>
-                b.commit(
-                  'read',
-                  [{ ...v, id, s: s.id, t: 'follow', until: v.until || '9999-12-31' }],
-                  'متابعة',
-                ),
-              'تحديث',
-              btn('عرض الأدلة', () => go(profile, s.id, 4)),
-            ),
-          'bell',
-        ),
-      )
-  }
+function follow(g = '') {
+  const rows = followRows().filter((x) => !g || all('member', 's', x.student.id).some((m) => m.g === g))
   return (
-    '<h2>مهام المتابعة</h2>' +
-    (owner()
-      ? btn(
-          'ضبط القواعد',
-          () =>
-            form(
-              'حدود المتابعة',
-              Object.entries(rules).map(([k, v], i) => [
-                k,
-                ['غياب متتالٍ', 'تأخير', 'واجبات', 'دين', 'انقطاع بالأيام'][i],
-                k === 'debt' ? 'cash' : 'int',
-                k === 'debt' ? decimal(v) : v,
-                true,
-              ]),
-              (v) => {
-                check(
-                  Object.values(v).every((n) => n > 0),
-                  'القيم موجبة',
+    '<h2>محتاجين متابعة</h2>' +
+    hint(g ? gname(g) : 'التطبيق بيراجع الغياب والتأخير والواجبات والدرجات، والقرار ليك.') +
+    rows
+      .map(
+        ({ student: s, id, reasons }) =>
+          '<section class="bill" ' +
+          pickAttr(s) +
+          '>' +
+          head(s.name) +
+          '<small>' +
+          e(reasons.join(' • ')) +
+          '</small>' +
+          wrap(
+            can('report') && recipients(s).length
+              ? btn(
+                  'رسالة',
+                  () =>
+                    compose(
+                      s,
+                      'السلام عليكم، حابين نطمّن على ' +
+                        s.name +
+                        '.\n' +
+                        reasons.join('، ') +
+                        '.\n' +
+                        cfg().name,
+                    ),
+                  'message-circle',
+                  'primary',
                 )
-                b.commit('owner', [{ ...cfg(), rules: v }], 'قواعد')
-              },
+              : '',
+            btn(
+              'تمت المتابعة',
+              () =>
+                form(
+                  'متابعة ' + s.name,
+                  [
+                    ['plan', 'عملت إيه؟', 'area', 'تواصل مع الأسرة'],
+                    ['until', 'فكّرني تاني يوم • اختياري', 'date'],
+                  ],
+                  (v) =>
+                    b.commit(
+                      'read',
+                      [{ ...v, id, s: s.id, t: 'follow', until: v.until || '9999-12-31' }],
+                      'متابعة',
+                    ),
+                ),
+              'check',
             ),
-          'settings',
-          'soft full',
-        )
-      : '') +
-    (rows.join('') || empty('لا توجد مهام حالية'))
+            callButton(s),
+            icon('user-round', 'ملف ' + s.name, () => go(profile, s.id, 4)),
+          ) +
+          '</section>',
+      )
+      .join('') +
+    (rows.length ? '' : empty('لا توجد مهام حالية')) +
+    (owner() ? btn('ضبط القواعد', followRules, 'settings', 'soft full') : '')
+  )
+}
+// Students whose recent record deserves a call. A debt alone belongs to the money page.
+function followRows() {
+  if (self()) return []
+  return remember('follow', () => {
+    const rules = cfg().rules || followDefaults,
+      rows = []
+    for (const s of students()) {
+      const x = stats(s.id),
+        last = x.a[x.a.length - 1],
+        reasons = [],
+        [r1, r2, r3] = x.ratios.slice(-3)
+      const add = (key, text) => reasons.push([key, text])
+      if (!all('member', 's', s.id).some((m) => active(m, day()) && !get('group', m.g)?.archived)) continue
+      if (x.a.length >= rules.absent && x.a.slice(-rules.absent).every((r) => r.state === 3))
+        add('غياب متتالٍ ' + rules.absent, 'غاب آخر ' + rules.absent + ' حصص')
+      if (x.late >= rules.late) add('تأخير ' + x.late, 'اتأخر ' + x.late + ' مرات')
+      const missed = x.hw.filter((r) => r.status === 3).length
+      if (missed >= rules.hw) add('واجبات غير مسلّمة', missed + ' واجبات متسلمتش')
+      if (x.ratios.length >= 3 && r3 < r2 && r2 < r1)
+        add('انخفاض آخر ٣ نتائج', 'درجاته بتنزل في آخر ٣ امتحانات')
+      if (last && last.date < addDays(day(), -rules.days))
+        add('انقطاع منذ ' + last.date, 'آخر حضور مسجل ' + dayLabel(last.date))
+      if (!reasons.length) continue
+      const id = s.id + reasons.map((r) => r[0]).join() + (last?.id || ''),
+        done = get('follow', id)
+      if (!done || done.until <= day()) rows.push({ student: s, id, reasons: reasons.map((r) => r[1]) })
+    }
+    return rows
+  })
+}
+const followDefaults = { absent: 3, late: 3, hw: 2, debt: 10000, days: 21 }
+function followRules() {
+  const rules = { ...followDefaults, ...cfg().rules }
+  form(
+    'حدود المتابعة',
+    [
+      ['absent', 'نبّهني بعد كام حصة غياب ورا بعض', 'int', rules.absent, true],
+      ['late', 'نبّهني بعد كام مرة تأخير', 'int', rules.late, true],
+      ['hw', 'نبّهني بعد كام واجب متسلمش', 'int', rules.hw, true],
+      ['days', 'نبّهني لو مفيش حضور من كام يوم', 'int', rules.days, true],
+    ],
+    (v) => {
+      check(
+        Object.values(v).every((n) => n > 0),
+        'القيم موجبة',
+      )
+      b.commit('owner', [{ ...cfg(), rules: { ...rules, ...v } }], 'قواعد')
+    },
   )
 }
 function rewards(g) {
@@ -5309,7 +7352,19 @@ function certificates(ss) {
   )
 }
 function chooseGroup(fn) {
-  form('اختر مجموعة', [['g', 'المجموعة', options(groups()), null, true]], (v) => go(fn, v.g), 'عرض')
+  const list = groups()
+  check(list.length, 'أضف مجموعة أولًا')
+  // A page is opened; a sheet of choices is shown in place.
+  const open = (id) => (fn === groupMessages ? fn(id) : go(fn, id))
+  if (list.length === 1) return open(list[0].id)
+  menu(
+    'اختر مجموعة',
+    '',
+    list
+      .slice()
+      .sort(byName)
+      .map((g) => [groupLabel(g), () => open(g.id), 'users']),
+  )
 }
 function reportStudent(s) {
   b.require('report', null, s)
@@ -5332,6 +7387,7 @@ function reportStudent(s) {
 function studentPaper(s, v) {
   b.require('report', null, s)
   personal('member', s)
+  const due = v.finance && can('finance') ? owedTotal(s) : 0
   return paper(
     'تقرير الطالب • ' + sname(s),
     '<p>' +
@@ -5343,7 +7399,9 @@ function studentPaper(s, v) {
       '</p><p>' +
       e(v.note) +
       '</p>' +
-      (v.finance && can('finance') ? '<p>الرصيد المستحق الآن • ' + fmt(b.balance(s).debt) + '</p>' : '') +
+      (v.finance && can('finance')
+        ? '<p>' + (due ? 'الرصيد المستحق الآن • ' + fmt(due) : 'لا توجد مبالغ مستحقة') + '</p>'
+        : '') +
       (cfg().sign ? '<img class="photo" src="' + e(cfg().sign) + '">' : ''),
   )
 }
@@ -5404,21 +7462,128 @@ function batchReports(g) {
 }
 function batch(g) {
   b.require('report', g)
-  let a = members(g)
+  const a = members(g)
   return (
     '<h2>تقارير ' +
     e(gname(g)) +
     '</h2>' +
-    wrap(
-      device && can('export') ? btn('تقارير PDF منفصلة', () => batchReports(g), 'download') : '',
-      btn('رسائل للأسر', () => familyQueue(g), 'message-circle'),
-      btn('كارنيهات المجموعة', () => cards(a), 'id-card'),
-      btn('شهادات', () => certificates(a), 'trophy'),
-      btn('مكافآت', () => go(rewards, g), 'star'),
-    ) +
-    '<small>اختر الطالب لمعاينة تقريره منفردًا قبل الطباعة.</small>' +
-    a.map((s) => tile(s.name, s.code, () => reportStudent(s.id), 'file-text')).join('')
+    tools([
+      ['message-circle', 'رسائل للأسر', () => familyQueue(g)],
+      ['id-card', 'كارنيهات المجموعة', () => cards(a)],
+      ['trophy', 'شهادات', () => certificates(a)],
+      can('attend') && ['table-2', 'كشف الحضور', () => go(attendanceSheet, g)],
+      can('grade') && ['clipboard-list', 'كشف الدرجات', () => go(gradesSheet, g)],
+      ['star', 'مكافآت', () => go(rewards, g)],
+      device && can('export') && ['download', 'تقارير PDF منفصلة', () => batchReports(g)],
+    ]) +
+    head('تقرير طالب') +
+    hint('اختر الطالب لمعاينة تقريره منفردًا قبل الطباعة.') +
+    box(a.map((s) => tile(s.name, s.code, () => reportStudent(s.id), 'file-text')))
   )
+}
+const attendMarks = ['', '✓', 'م', 'غ', 'ع']
+// One month of one group on a single sheet, for the wall, the office or Excel.
+function attendanceSheet(g, month = day().slice(0, 7)) {
+  b.require('attend', g)
+  const start = month + '-01',
+    end = monthEnd(start),
+    held = all('lesson', 'g', g)
+      .filter(
+        (l) =>
+          !l.cancel &&
+          l.date >= start &&
+          l.date <= end &&
+          (l.closed || all('attendance', 'l', l.id).some((x) => x.state)),
+      )
+      .sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time)),
+    ids = new Set(
+      all('member', 'g', g)
+        .filter((m) => m.start !== m.end && m.start <= end && (!m.end || m.end > start))
+        .map((m) => m.s),
+    ),
+    people = [...ids]
+      .map((id) => get('student', id))
+      .filter((s) => s && !s.trash && can('read', g, s.id))
+      .sort(byName),
+    rows = people.map((s) => {
+      const marks = held.map((l) => att(l.id, s.id)?.state || 0)
+      return { s, marks, here: marks.filter(attending).length, all: marks.filter(Boolean).length }
+    })
+  const lead = '<h2>كشف الحضور</h2>' + monthBar(month, (m) => replace(attendanceSheet, g, m))
+  return held.length && rows.length
+    ? paper(
+        'كشف حضور ' + gname(g) + ' • ' + monthName(month),
+        '<div class="gridSheet">' +
+          table(
+            ['الطالب', ...held.map((l) => shortDate(l.date)), 'حضر'],
+            rows.map((r) => [r.s.name, ...r.marks.map((k) => attendMarks[k]), r.here + '/' + r.all]),
+          ) +
+          '</div><small>✓ حاضر • م متأخر • غ غائب • ع بعذر • الخانة الفاضية معناها لم يُسجّل</small>',
+        can('export')
+          ? btn(
+              'Excel',
+              () =>
+                exportTable('كشف حضور ' + gname(g) + ' ' + month, [
+                  ['الكود', 'الاسم', ...held.map((l) => l.date), 'حضر', 'غاب', 'المسجل'],
+                  ...rows.map((r) => [
+                    r.s.code,
+                    r.s.name,
+                    ...r.marks.map((k) => (k ? statuses[k] : '')),
+                    r.here,
+                    r.marks.filter((k) => k > 2).length,
+                    r.all,
+                  ]),
+                ]),
+              'download',
+            )
+          : '',
+        lead,
+      )
+    : lead + empty(rows.length ? 'مفيش حضور متسجل في الشهر ده' : 'مفيش طلاب في الشهر ده')
+}
+function gradesSheet(g) {
+  b.require('grade', g)
+  const list = all('exam')
+      .filter(
+        (x) =>
+          x.g === g && !x.cancel && all('result', 'g', g).some((r) => r.exam === x.id && r.total != null),
+      )
+      .sort((x, y) => x.date.localeCompare(y.date))
+      .slice(-12),
+    rows = members(g).map((s) => {
+      const cells = list.map((x) => get('result', x.id + s.id)),
+        done = cells.filter((r) => r?.status === 'مرصود'),
+        average = done.length
+          ? Math.round((done.reduce((n, r) => n + r.total / r.max, 0) * 100) / done.length)
+          : null
+      return { s, cells, average }
+    })
+  const cell = (r) => (!r ? '' : r.status === 'مرصود' ? r.total : r.status)
+  const lead = '<h2>كشف الدرجات</h2>'
+  return list.length && rows.length
+    ? paper(
+        'كشف درجات ' + gname(g),
+        '<div class="gridSheet">' +
+          table(
+            ['الطالب', ...list.map((x) => x.name + ' /' + x.max), 'المتوسط'],
+            rows.map((r) => [r.s.name, ...r.cells.map(cell), r.average == null ? '—' : r.average + '٪']),
+          ) +
+          '</div>' +
+          (list.some((x) => !x.published) ? '<small>فيه امتحانات لسه متعتمدتش.</small>' : ''),
+        can('export')
+          ? btn(
+              'Excel',
+              () =>
+                exportTable('كشف درجات ' + gname(g), [
+                  ['الكود', 'الاسم', ...list.map((x) => x.name + ' / ' + x.max), 'المتوسط ٪'],
+                  ...rows.map((r) => [r.s.code, r.s.name, ...r.cells.map(cell), r.average ?? '']),
+                ]),
+              'download',
+            )
+          : '',
+        lead,
+      )
+    : lead + empty('ارصد درجات امتحان واحد على الأقل علشان يظهر الكشف')
 }
 function cardCode(s) {
   const c = document.createElement('canvas')
@@ -5496,17 +7661,18 @@ function cards(a) {
   )
 }
 const templates = {
-  حضور: 'تم تسجيل حضور {الطالب} اليوم.',
-  غياب: 'لم يحضر {الطالب} حصة اليوم. برجاء الاطمئنان عليه.',
-  تأخير: 'وصل {الطالب} متأخرًا.',
-  واجب: 'برجاء مراجعة واجب {الطالب}.',
-  نتيجة: 'النتيجة المعتمدة الأخيرة للطالب {الطالب} هي {الدرجة}.',
-  اشتراك: 'نرجو مراجعة تجديد اشتراك {الطالب}.',
-  دفعة: 'تم تسجيل دفعة لحساب {الطالب}.',
-  موعد: 'تغيّر موعد حصة {الطالب}.',
-  إجازة: 'إجازة لمجموعة {الطالب}.',
-  مراجعة: 'موعد مراجعة {الطالب}.',
-  حجز: 'نرجو تأكيد حجز {الطالب}.',
+  حضور: 'السلام عليكم، {الطالب} حضر حصة اليوم.\n{المدرس}',
+  غياب: 'السلام عليكم، {الطالب} لم يحضر حصة اليوم. نرجو الاطمئنان عليه.\n{المدرس}',
+  تأخير: 'السلام عليكم، {الطالب} وصل متأخرًا عن حصة اليوم.\n{المدرس}',
+  واجب: 'السلام عليكم، نرجو متابعة واجب {الطالب}.\n{المدرس}',
+  نتيجة: 'السلام عليكم، نتيجة {الطالب} في آخر امتحان هي {الدرجة}.\n{المدرس}',
+  سداد: 'السلام عليكم، المتبقي على {الطالب} {المبلغ}. شكرًا لحضرتك.\n{المدرس}',
+  اشتراك: 'السلام عليكم، نرجو تجديد اشتراك {الطالب}.\n{المدرس}',
+  دفعة: 'السلام عليكم، تم تسجيل دفعة لحساب {الطالب}. شكرًا لحضرتك.\n{المدرس}',
+  موعد: 'السلام عليكم، تغيّر موعد حصة {الطالب}.\n{المدرس}',
+  إجازة: 'السلام عليكم، الحصة القادمة لمجموعة {الطالب} إجازة.\n{المدرس}',
+  مراجعة: 'السلام عليكم، نذكركم بموعد مراجعة {الطالب}.\n{المدرس}',
+  حجز: 'السلام عليكم، نرجو تأكيد حجز {الطالب}.\n{المدرس}',
 }
 function send(text, uri = '') {
   if (device) return device.send(text, uri)
@@ -5515,120 +7681,219 @@ function send(text, uri = '') {
   return navigator.clipboard.writeText(text).then(() => toast('تم النسخ'))
 }
 function recipients(s) {
-  let list = [...(s.parents || [])].filter((p) => p.pref !== 'لا تواصل')
+  const list = (s.parents || []).filter((p) => p.pref !== 'لا تواصل')
   if (s.phone && !(s.parents || []).some((p) => p.phone === s.phone))
-    list.unshift({ name: 'ولي الأمر', phone: s.phone })
+    list.unshift({
+      name: 'ولي الأمر',
+      phone: s.phone,
+      reports: s.mainReports ?? true,
+      finance: s.mainFinance ?? true,
+    })
   return list.filter((p) => p.phone)
 }
-function familyQueue(g) {
+// What a template reveals decides which guardians may receive it.
+const templateKind = { اشتراك: 'finance', دفعة: 'finance', سداد: 'finance', نتيجة: 'reports' }
+function fillTemplate(type, s) {
+  const text = get('template', type)?.text || templates[type],
+    values = { الطالب: s.name, المدرس: cfg().name }
+  if (text.includes('{الدرجة}')) {
+    const score = stats(s.id).scores.slice(-1)[0]
+    check(score, 'لا توجد نتيجة معتمدة')
+    values.الدرجة = score.total + '/' + score.max
+  }
+  if (text.includes('{المبلغ}')) {
+    b.require('finance')
+    check(!hide, 'أظهر المبالغ الأول')
+    check(owedTotal(s.id), 'مفيش عليه فلوس')
+    values.المبلغ = fmt(owedTotal(s.id))
+  }
+  return Object.entries(values).reduce((out, [k, v]) => out.split('{' + k + '}').join(v), text)
+}
+// One message to one family. Opening WhatsApp never counts as sending.
+function compose(s, text, kind = '', done) {
+  b.require('report', null, s.id)
+  check(b.visible(s.id), 'خارج النطاق')
+  if (kind === 'finance') b.require('finance')
+  const everyone = recipients(s),
+    people = everyone.filter((p) => !kind || p[kind])
+  check(everyone.length, 'سجّل رقم ولي الأمر في ملف ' + s.name)
+  check(people.length, 'ولي الأمر مش مسموح له بالمعلومة دي. راجع بيانات الطالب.')
+  form(
+    'رسالة • ' + s.name,
+    [
+      people.length > 1 && ['i', 'المستلم', people.map((p, i) => [i, p.name + ' • ' + p.phone])],
+      ['text', 'نص الرسالة', 'area', text, true],
+    ],
+    (v) => {
+      toWhatsApp(people[+v.i || 0].phone, v.text)
+      done?.()
+    },
+    'افتح واتساب',
+    people.length > 1 ? '' : hint(people[0].name + ' • ' + people[0].phone),
+  )
+  dlg.querySelector('form').insertAdjacentHTML(
+    'beforeend',
+    btn(
+      'مشاركة بتطبيق تاني',
+      async () => {
+        await send(fieldOf('text').value)
+        b.commit('report', [], 'طلب مشاركة فردية')
+        done?.()
+        dlg.close()
+        refresh()
+      },
+      'share-2',
+      'link full',
+    ),
+  )
+  fieldOf('text').rows = 6
+}
+function toWhatsApp(phone, text) {
+  const number = dialNumber(phone, cfg().currency)
+  check(number, 'راجع رقم الهاتف')
+  b.commit('report', [], 'فتح مسودة واتساب')
+  return send(text, 'https://wa.me/' + number + '?text=' + encodeURIComponent(text))
+}
+function dial(phone) {
+  const number = dialNumber(phone, cfg().currency)
+  check(number, 'راجع رقم الهاتف')
+  return send('', 'tel:+' + number)
+}
+function phonesOf(s) {
+  if (self() || !(can('roster') || can('report', null, s.id))) return []
+  return [...recipients(s), ...(s.studentPhone ? [{ name: 'الطالب', phone: s.studentPhone }] : [])]
+}
+const reachable = (s) => phonesOf(s).length > 0
+function call(s) {
+  const people = phonesOf(s)
+  check(people.length, 'سجّل رقم ولي الأمر في ملف ' + s.name)
+  if (people.length === 1) return dial(people[0].phone)
+  menu(
+    'اتصال',
+    s.name,
+    people.map((p) => [p.name + ' • ' + p.phone, () => dial(p.phone), 'phone']),
+  )
+}
+const callButton = (s) => (reachable(s) ? icon('phone', 'اتصال بولي أمر ' + s.name, () => call(s)) : '')
+function groupMessages(g) {
+  b.require('report', g)
+  const late = can('finance', g) ? arrears().filter((x) => members(g).some((s) => s.id === x.s)).length : 0
+  menu('رسائل ' + gname(g), '', [
+    ['رسالة واحدة لجروب الأهالي', () => announce(g, 'السلام عليكم،\n\n' + cfg().name), 'users'],
+    ['رسالة لكل ولي أمر لوحده', () => familyQueue(g), 'message-circle'],
+    late && ['تذكير بالمصاريف • ' + late, () => go(arrearsPage, g), 'hand-coins'],
+    owner() && ['قوالب الرسائل', () => go(templateList), 'pencil'],
+  ])
+}
+function familyQueue(g, type) {
   b.require('report', g)
   const people = members(g).filter((s) => recipients(s).length)
   check(people.length, 'لا توجد أرقام تواصل متاحة')
   form(
     'اختيار المستلمين',
     [
-      ['type', 'القالب', Object.keys(templates)],
+      ['type', 'القالب', Object.keys(templates), type],
+      ['more', 'اختيار طلاب معينين', 'more'],
       ...people.map((s, i) => ['s' + i, s.name + ' • ' + s.code, 'check', true]),
     ],
     (v) => {
-      const items = people.flatMap((s, i) => (v['s' + i] ? recipients(s).map((p) => ({ s, p })) : []))
+      const items = people.filter((s, i) => v['s' + i]).map((s) => ({ s: s.id }))
       check(items.length, 'اختر طالبًا على الأقل')
       go(reviewRecipients, g, v.type, items)
     },
     'مراجعة فردية',
-    '<small>تظهر كل وسيلة تواصل مسموح بها في مراجعة مستقلة. لن يتم إرسال أي رسالة تلقائيًا.</small>',
+    hint('هتراجع رسالة كل طالب لوحدها وتبعتها بنفسك. لن يتم إرسال أي رسالة تلقائيًا.'),
   )
 }
 function reviewRecipients(g, type, items) {
   b.require('report', g)
+  const kind = templateKind[type]
   return (
-    '<h2>مراجعة رسائل • ' +
+    '<h2>رسائل • ' +
     e(type) +
-    '</h2><p>اضغط على اسم لمراجعة رسالته وفتح تطبيق المشاركة. فتح التطبيق لا يؤكد الإرسال أو التسليم.</p>' +
+    '</h2>' +
+    hint('اضغط على اسم لمراجعة رسالته وفتح تطبيق المشاركة. فتح التطبيق لا يؤكد الإرسال أو التسليم.') +
     items
       .map((item) => {
-        let { s, p } = item
-        const ok =
-          (!['دفعة', 'اشتراك'].includes(type) || (can('finance', g) && p.finance)) &&
-          (type !== 'نتيجة' || (p.reports && stats(s.id).scores.length))
-        if (!ok) return empty(s.name + ' • لا توجد صلاحية أو نتيجة معتمدة')
+        const s = get('student', item.s)
+        let text = ''
+        try {
+          if (kind === 'finance') b.require('finance', g)
+          check(
+            recipients(s).some((p) => !kind || p[kind]),
+            'ولي الأمر مش مسموح له بالمعلومة دي',
+          )
+          text = fillTemplate(type, s)
+        } catch (err) {
+          return (
+            '<section class="faded"><strong>' +
+            e(s.name) +
+            '</strong><small>' +
+            e(err.message) +
+            '</small></section>'
+          )
+        }
         return tile(
           s.name + ' • ' + s.code,
-          p.name + ' • ' + p.phone,
-          () => message(s, item, type),
+          text,
+          () =>
+            compose(s, text, kind, () => {
+              item.opened = true
+            }),
           'message-circle',
-          badge(item.opened ? 'طُلب فتح المشاركة' : 'للمراجعة'),
+          badge(item.opened ? 'اتفتحت' : 'للمراجعة'),
         )
       })
       .join('')
   )
 }
-function message(s, item, type) {
+function message(s) {
   b.require('report', null, s.id)
-  check(b.visible(s.id), 'خارج النطاق')
-  const list = item ? [item.p] : recipients(s)
-  check(list.length, 'سجّل ولي أمر أولًا')
-  form(
-    'رسالة خاصة',
-    [
-      ['i', 'المستلم', list.map((p, i) => [i, p.name + ' • ' + p.phone])],
-      ['type', 'القالب', type ? [type] : Object.keys(templates)],
-    ],
-    (v) => {
-      let p = list[v.i],
-        financial = ['اشتراك', 'دفعة'].includes(v.type)
-      check(!financial || (can('finance') && p.finance), 'لا توجد صلاحية مالية للمستلم')
-      check(v.type !== 'نتيجة' || p.reports, 'غير مصرح بتلقي النتيجة')
-      let score = v.type === 'نتيجة' ? stats(s.id).scores.slice(-1)[0] : null
-      check(v.type !== 'نتيجة' || score, 'لا توجد نتيجة معتمدة')
-      let template = get('template', v.type)?.text || templates[v.type]
-      form(
-        'معاينة • ' + s.name,
-        [
-          [
-            'text',
-            'محتوى الرسالة',
-            'area',
-            template
-              .split('{الطالب}')
-              .join(s.name)
-              .split('{الدرجة}')
-              .join(score ? score.total + '/' + score.max : ''),
-            true,
-          ],
-          ['channel', 'التطبيق', ['واتساب', 'مشاركة']],
-        ],
-        (r) => {
-          let number = digits(p.phone).replace(/\D/g, '').replace(/^0/, '20')
-          b.commit('report', [], 'طلب مشاركة فردية')
-          if (item) item.opened = true
-          return send(
-            r.text,
-            r.channel === 'واتساب' ? 'https://wa.me/' + number + '?text=' + encodeURIComponent(r.text) : '',
-          )
-        },
-        'فتح التطبيق',
-        '<p>' + e(p.name) + ' • <bdi>' + e(p.phone) + '</bdi></p><small>لن تُرسل الرسالة تلقائيًا.</small>',
-      )
-    },
-    'التالي',
+  check(recipients(s).length, 'سجّل رقم ولي الأمر في ملف ' + s.name)
+  menu(
+    'رسالة لولي أمر ' + s.name,
+    'اختار نوع الرسالة، وهتقدر تعدّلها قبل ما تبعتها.',
+    Object.keys(templates)
+      .filter((type) => templateKind[type] !== 'finance' || can('finance'))
+      .map((type) => [type, () => compose(s, fillTemplate(type, s), templateKind[type]), 'message-circle'])
+      .concat([
+        ['رسالة تانية', () => compose(s, 'السلام عليكم، بخصوص ' + s.name + '\n\n' + cfg().name), 'pencil'],
+      ]),
   )
 }
 function templateList() {
-  return Object.entries(templates)
-    .map(([id, v]) => {
-      let text = get('template', id)?.text || v
-      return tile(
-        id,
-        text,
-        () =>
-          form(id, [['text', 'استخدم {الطالب} و{الدرجة}', 'area', text, true]], (r) =>
-            b.commit('owner', [{ ...r, id, t: 'template' }], 'قالب'),
-          ),
-        'message-circle',
-      )
-    })
-    .join('')
+  return (
+    '<h2>قوالب الرسائل</h2>' +
+    hint('{الطالب} بيتبدل باسم الطالب، و{الدرجة} بآخر نتيجة، و{المبلغ} باللي عليه، و{المدرس} باسمك.') +
+    box(
+      Object.entries(templates).map(([id, v]) => {
+        const held = get('template', id)?.text,
+          text = held || v
+        return tile(
+          id,
+          text,
+          () =>
+            form(
+              id,
+              [['text', 'استخدم {الطالب} و{الدرجة} و{المبلغ} و{المدرس}', 'area', text, true]],
+              (r) => b.commit('owner', [{ ...r, id, t: 'template' }], 'قالب'),
+              'حفظ',
+              held && held !== v
+                ? btn(
+                    'رجوع للنص الأصلي',
+                    () => {
+                      fieldOf('text').value = v
+                    },
+                    'rotate-ccw',
+                    'link',
+                  )
+                : '',
+            ),
+          'message-circle',
+        )
+      }),
+    )
+  )
 }
 function calculator() {
   form(
@@ -5731,111 +7996,98 @@ function audit() {
   )
 }
 function toolsPage() {
-  const groups = []
-  function group(title, en, icon, items) {
+  const sections = []
+  const section = (title, items) => {
     const rows = items.filter(Boolean)
-    if (!rows.length) return
-    groups.push(
-      '<details class="toolGroup"><summary><span class="ic">' +
-        ic(icon) +
-        '</span><strong>' +
-        tr(title, en) +
-        '</strong>' +
-        ic('chevron-left') +
-        '</summary><div class="toolRows">' +
-        rows.map(([name, label, fn]) => btn(label, fn, name, 'toolAction')).join('') +
-        '</div></details>',
-    )
+    if (rows.length)
+      sections.push('<section class="toolGroup"><h3>' + e(title) + '</h3>' + tools(rows) + '</section>')
   }
-  group('المواعيد والحجوزات', 'Schedule and bookings', 'calendar-days', [
+  const pick = (fn) => () => chooseGroup(fn)
+  section('المواعيد والحجوزات', [
     ['calendar-days', 'الجدول', () => go(calendar)],
+    can('teach') && ['calendar-off', 'إجازة', holiday],
     can('book') && cfg().bookings !== false && ['calendar-clock', 'الحجوزات', () => go(bookings)],
     can('teach') && cfg().visits !== false && ['map-pin', 'زيارات منزلية', () => go(visits)],
   ])
-  group('الدروس والتقييم', 'Teaching and assessment', 'book-open', [
-    can('teach') && ['library-big', 'المنهج', () => chooseGroup(curriculum)],
-    can('teach') && ['notebook-pen', 'الواجبات', () => chooseGroup(homework)],
+  section('الدروس والتقييم', [
+    can('teach') && ['notebook-pen', 'الواجبات', pick(homework)],
     can('grade') && ['timer', 'الامتحانات', () => go(exams)],
     can('grade') && ['book-open', 'بنك الأسئلة', () => go(bank)],
     can('grade') && ['file-text', 'أرشيف الامتحانات', () => go(pdfShelf)],
+    can('teach') && ['library-big', 'المنهج', pick(curriculum)],
     can('teach') && ['trophy', 'لائحة الشرف', () => go(honors)],
-    can('teach') && ['star', 'المكافآت', () => chooseGroup(rewards)],
+    can('teach') && ['star', 'المكافآت', pick(rewards)],
   ])
-  group('الطلاب والتواصل', 'Students and communication', 'users', [
+  section('الكشوف والتواصل', [
+    can('attend') && !self() && ['table-2', 'كشف الحضور', pick(attendanceSheet)],
+    can('grade') && ['clipboard-list', 'كشف الدرجات', pick(gradesSheet)],
+    can('report') && ['file-text', 'تقارير وكارنيهات', pick(batch)],
     !self() && ['list-checks', 'المتابعة', () => go(follow)],
-    can('report') && ['file-text', 'تقارير وكارنيهات', () => chooseGroup(batch)],
-    owner() && ['message-circle', 'قوالب الرسائل', () => go(templateList)],
+    can('report') && ['message-circle', 'رسائل للأهالي', pick(groupMessages)],
+    owner() && ['pencil', 'قوالب الرسائل', () => go(templateList)],
   ])
-  group('إدارة الدفتر', 'Ledger management', 'school', [
+  section('إدارة الدفتر', [
     can('finance') && cfg().stock !== false && ['package', 'المذكرات', () => go(stock)],
-    owner() && ['calendar-days', 'نهاية العام', () => go(years)],
+    owner() && ['settings', 'الإعدادات', () => go(settingsPage)],
+    owner() && ['database', 'نسخة أمان', () => go(backupPage)],
+    owner() && ['users', 'المستخدمين', () => go(users)],
+    owner() && ['school', 'نهاية العام', () => go(years)],
     owner() && ['rotate-ccw', 'الأرشيف والسلة', () => go(archive)],
   ])
-  group('أدوات مساعدة', 'Utilities', 'calculator', [
-    ['calculator', 'آلة حاسبة', calculator],
+  section('أدوات إضافية', [
     ['search', 'اسأل دفترَك', assistant],
+    ['calculator', 'آلة حاسبة', calculator],
+    ['shield-check', 'سياسة الخصوصية', privacy],
+    ['user-round', 'عن المطوّر', developer],
   ])
-  const shortcuts = owner()
-    ? tile(
-        'الإعدادات',
-        tr('بيانات المدرّس • الأمان • المظهر • النسخ', 'Profile • Security • Display • Backup'),
-        () => go(settingsPage),
-        'settings',
-      )
+  const quickSettings = owner()
+    ? [
+        ['user-round', 'بيانات المدرّس', 'اسم شعار توقيع كارنيه هاتف profile logo', () => settings('profile')],
+        [
+          'shield-check',
+          'الأمان',
+          'رمز الرقم السري بصمة تسجيل دخول حساب جوجل مستخدمين المستخدمون صلاحيات قفل سجل التدقيق google pin security',
+          () => go(securityPage),
+        ],
+        [
+          'sun',
+          'المظهر واللغة',
+          'خط لون حجم ليلي غامق font color language display dark',
+          () => settings('display'),
+        ],
+        [
+          'database',
+          'النسخ والاستعادة',
+          'نسخة احتياطية استعادة درايف drive backup restore',
+          () => go(backupPage),
+        ],
+        device &&
+          space === 'main' && ['bell', 'الإشعارات', 'تنبيه تذكير notifications', () => settings('alerts')],
+        ['settings', 'تفضيلات الدفتر', 'عملة توقيت إظهار أقسام ledger', () => settings('ledger')],
+      ]
+        .filter(Boolean)
+        .map(([n, t, h, f]) => '<div data-hint="' + h + '">' + btn(t, f, n, 'toolAction') + '</div>')
+        .join('')
     : ''
   return (
-    '<div class="moreHead"><div><h2>' +
+    '<div class="moreHead"><div class="grow"><strong>' +
     e(owner() ? cfg().name : b.user.name) +
-    '</h2><small>' +
+    '</strong><small>' +
     e(b.user.role) +
     '</small></div>' +
     (cfg().pin ? btn('قفل وتبديل', lock, 'lock', 'soft') : '') +
-    '</div>' +
-    shortcuts +
-    '<label class="search"><span>' +
+    icon(isDark() ? 'sun' : 'moon', 'الوضع الليلي', toggleDark) +
+    '</div><label class="search">' +
     ic('search') +
-    '</span><input id="toolSearch" placeholder="' +
+    '<input id="toolSearch" type="search" placeholder="' +
     tr('ابحث عن أداة أو إعداد', 'Find a tool or setting') +
-    '"></label>' +
-    '<div id="toolGroups">' +
-    groups.join('') +
-    '</div><div id="quickSettings" hidden>' +
-    (owner()
-      ? [
-          [
-            'user-round',
-            'بيانات المدرّس',
-            'اسم شعار توقيع كارنيه هاتف profile logo',
-            () => settings('profile'),
-          ],
-          [
-            'shield-check',
-            'الأمان',
-            'رمز الرقم السري بصمة تسجيل دخول حساب جوجل مستخدمين المستخدمون صلاحيات قفل سجل التدقيق google pin security',
-            () => go(securityPage),
-          ],
-          ['sun', 'المظهر واللغة', 'خط لون حجم font color language display', () => settings('display')],
-          [
-            'database',
-            'النسخ والاستعادة',
-            'نسخة احتياطية استعادة درايف drive backup restore',
-            () => go(backupPage),
-          ],
-          device &&
-            space === 'main' && ['bell', 'الإشعارات', 'تنبيه تذكير notifications', () => settings('alerts')],
-          ['settings', 'تفضيلات الدفتر', 'عملة توقيت إظهار أقسام ledger', () => settings('ledger')],
-        ]
-          .filter(Boolean)
-          .map(([n, t, h, f]) => '<div data-hint="' + h + '">' + btn(t, f, n, 'toolAction') + '</div>')
-          .join('')
-      : '') +
+    '"></label><div id="quickSettings" hidden>' +
+    quickSettings +
+    '</div><div id="toolGroups">' +
+    sections.join('') +
     '</div><small id="noTools" hidden>' +
     tr('لا توجد نتائج', 'No matches') +
     '</small>' +
-    wrap(
-      btn('سياسة الخصوصية', privacy, 'shield-check', 'link'),
-      btn('عن المطوّر', developer, 'user-round', 'link'),
-    ) +
     (owner() && space === 'main' ? btn('فتح التجربة المنفصلة', demo, 'circle-play', 'soft full') : '') +
     (owner() && space === 'demo'
       ? btn('خروج من التجربة', () => boot('main'), 'arrow-right', 'soft full') +
@@ -5851,35 +8103,6 @@ function toolsPage() {
         )
       : '')
   )
-}
-function recurring() {
-  let month = day().slice(0, 7)
-  return reportRows()
-    .filter(
-      (r) =>
-        r.repeat &&
-        r.expense > 0 &&
-        r.date.slice(0, 7) < month &&
-        !get('log', month + r.id) &&
-        !all('entry').some((x) => x.reverse === r.id),
-    )
-    .map((r) =>
-      tile(
-        'تذكير شهري • ' + r.label,
-        fmt(r.expense),
-        () =>
-          confirmDo('تسجيل مصروف هذا الشهر', fmt(r.expense), () =>
-            b.commit(
-              'finance',
-              [{ ...r, id: uid(), date: day(), repeat: false, source: r.id }],
-              'مصروف شهري',
-              month + r.id,
-            ),
-          ),
-        'bell',
-      ),
-    )
-    .join('')
 }
 function archiveOne(s) {
   confirmDo('نقل للأرشيف', s.name + ' • يتم إيقاف العضويات من الغد مع حفظ الحساب والسجل السابق', () => {
@@ -6251,30 +8474,28 @@ function quickWhats(s, g, l) {
         !get('lesson', x.l)?.cancel &&
         x.date.slice(0, 7) === (l?.date || day()).slice(0, 7),
     )
-    const score = l && get('quick', l.id + '_' + s.id)
+    const score = l && get('quick', l.id + '_' + s.id),
+      state = l && att(l.id, s.id)?.state
     const text = [
       'السلام عليكم، متابعة ' + s.name + ' • ' + gname(g),
-      l ? l.date + ' • ' + statuses[att(l.id, s.id)?.state || 0] : '',
-      'حضور الشهر حتى الآن ' + a.filter((x) => attending(x.state)).length + ' من ' + a.length + ' حصص مسجلة',
-      score ? 'نقاط الحصة ' + quickValue(score) : '',
+      l ? 'حصة ' + fullDay(l.date) + (state ? ': ' + statuses[state] : '') : '',
+      l?.topic ? 'الدرس: ' + l.topic : '',
+      a.length ? 'حضور الشهر حتى الآن ' + a.filter((x) => attending(x.state)).length + ' من ' + a.length : '',
+      score && quickValue(score) ? 'نقاط الحصة ' + quickValue(score) : '',
       score?.quiz != null ? 'الاختبار السريع ' + score.quiz + ' من ' + score.max : '',
       cfg().name,
     ]
       .filter(Boolean)
       .join('\n')
-    const phone = digits(p.phone).replace(/\D/g, '').replace(/^00/, '').replace(/^0/, '20')
-    check(/^\d{8,15}$/.test(phone), 'راجع هاتف ولي الأمر')
-    b.commit('report', [], 'فتح مسودة واتساب')
-    return send(text, 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text))
+    return toWhatsApp(p.phone, text)
   }
   return icon('message-circle', 'واتساب ولي أمر ' + s.name, () =>
     people.length === 1
       ? open(people[0])
-      : form(
-          'ولي الأمر',
-          [['contact', 'المستلم', people.map((x, i) => [i, x.name + ' • ' + x.phone])]],
-          (v) => open(people[v.contact]),
-          'فتح واتساب',
+      : menu(
+          'ابعت لمين؟',
+          s.name,
+          people.map((x) => [x.name + ' • ' + x.phone, () => open(x), 'message-circle']),
         ),
   )
 }
@@ -6290,25 +8511,25 @@ function quickTotal(s, from = '') {
 function scoreHistory(s) {
   const a = marksOf(s)
   return a.length
-    ? '<section>' +
-        head('نقاط الحصص', badge(quickTotal(s) + ' نقطة')) +
+    ? head('نقاط الحصص', badge(quickTotal(s) + ' نقطة')) +
         table(
           ['الحصة', 'واجب', 'تركيز', 'اختبار'],
           a
-            .sort((a, b) => b.date.localeCompare(a.date))
+            .slice()
+            .sort((x, y) => y.date.localeCompare(x.date))
             .map((x) => [
-              gname(x.g) + ' • ' + x.date,
+              gname(x.g) + ' • ' + shortDate(x.date),
               x.hw,
               x.focus,
               x.quiz == null ? '—' : x.quiz + '/' + x.max,
             ]),
-        ) +
-        '</section>'
+        )
     : ''
 }
 function rollCard(l, s, r, i) {
   const id = l.id + '_' + s.id,
-    q = get('quick', id) || { id, t: 'quick', s: s.id, g: l.g, l: l.id, date: l.date, hw: 0, focus: 0 }
+    q = get('quick', id) || { id, t: 'quick', s: s.id, g: l.g, l: l.id, date: l.date, hw: 0, focus: 0 },
+    stop = !i && planStop(whyStopped(l, s.id))
   function save(data) {
     check(!get('lesson', l.id).closed && !get('lesson', l.id).cancel, 'الحصة مغلقة')
     b.commit('teach', [{ ...q, ...data }], 'تقييم في الحصة')
@@ -6342,16 +8563,24 @@ function rollCard(l, s, r, i) {
     '"><div class="row"><div class="grow"><strong>' +
     e(s.name) +
     '</strong><small>' +
-    e(s.code) +
-    ' • ' +
-    statuses[i] +
-    (r?.exit ? ' • انصرف' : '') +
-    (r?.subscription && r.policy.plan === 'باقة'
-      ? ' • باقي ' + b.remaining(b.unitAccount(get('sub', r.subscription)))
-      : '') +
+    e(
+      [
+        s.code,
+        i && statuses[i],
+        r?.exit && 'انصرف',
+        r?.trial && 'تجربة',
+        r?.free && 'من غير خصم',
+        r?.subscription &&
+          r.policy.plan === 'باقة' &&
+          'باقي ' + b.remaining(b.unitAccount(get('sub', r.subscription))),
+      ]
+        .filter(Boolean)
+        .join(' • '),
+    ) +
+    (stop ? '<i class="chip stop">' + e(stop) + '</i>' : '') +
     '</small></div>' +
     quickWhats(s, l.g, l) +
-    icon('menu', 'خيارات ' + s.name, () => studentActions(l, s, r)) +
+    icon('ellipsis-vertical', 'خيارات ' + s.name, () => studentActions(l, s, r)) +
     '</div>' +
     '<div class="states">' +
     [1, 3, 4, 2]
@@ -6360,7 +8589,7 @@ function rollCard(l, s, r, i) {
       )
       .join('') +
     '</div>' +
-    (can('teach', l.g)
+    (can('teach', l.g) && scoring()
       ? '<div class="scores">' +
         btn('واجب +' + q.hw, () => save({ hw: q.hw + 1 }), '', '') +
         btn('تركيز +' + q.focus, () => save({ focus: q.focus + 1 }), '', '') +
@@ -6372,32 +8601,46 @@ function rollCard(l, s, r, i) {
 }
 function honors(grade = '') {
   b.require('teach')
-  let gs = groups().filter((g) => matchesPeriod(g) && (!grade || gradeOf(g) === grade))
+  const gs = groups().filter((g) => matchesPeriod(g) && (!grade || gradeOf(g) === grade))
   const ranking = (rows) => {
-    let scores = new Map()
+    const scores = new Map()
     for (const g of rows)
       for (const s of members(g.id)) {
-        let n = all('quick', 's', s.id)
+        const n = all('quick', 's', s.id)
           .filter((x) => x.g === g.id && !get('lesson', x.l)?.cancel)
           .reduce((a, x) => a + quickValue(x), 0)
         if (n) scores.set(s.id, (scores.get(s.id) || 0) + n)
       }
-    return [...scores].sort((a, b) => b[1] - a[1] || sname(a[0]).localeCompare(sname(b[0]), 'ar'))
+    return [...scores].sort((x, y) => y[1] - x[1] || collator.compare(sname(x[0]), sname(y[0])))
   }
-  const list = ranking(gs)
+  const list = ranking(gs),
+    grades = gradeNames().filter((n) => groups().some((g) => gradeOf(g) === n))
   return (
-    '<section class="hero">' +
-    ic('trophy') +
-    '<h1>لائحة الشرف</h1><small>نقاط الواجب والتركيز والاختبار السريع • قبل استبدال المكافآت</small></section>' +
-    wrap(
-      btn('كل الصفوف', () => replace(honors), '', !grade ? 'primary' : 'soft'),
-      ...gradeNames().map((n) => btn(n, () => replace(honors, n), '', grade === n ? 'primary' : 'soft')),
-    ) +
-    (!grade
+    '<h2>لائحة الشرف</h2>' +
+    hint('نقاط الواجب والتركيز والاختبار السريع • قبل استبدال المكافآت') +
+    (grades.length > 1
+      ? chooser('الصف', [['', 'كل الصفوف'], ...grades], grade, (v) => replace(honors, v))
+      : '') +
+    head('أفضل ١٠ طلاب') +
+    (box(
+      list
+        .slice(0, 10)
+        .map(([s, n]) =>
+          tile(
+            sname(s),
+            'المركز ' + (list.findIndex((x) => x[1] === n) + 1),
+            () => go(profile, s, 4),
+            list.findIndex((x) => x[1] === n) < 3 ? 'trophy' : 'star',
+            badge(n + ' نقطة'),
+            list.findIndex((x) => x[1] === n) < 3 ? 'gold' : '',
+          ),
+        ),
+    ) || empty('ابدأ بإضافة نقاط من كشف الحصة')) +
+    (!grade && grades.length > 1 && list.length
       ? head('أوائل الصفوف') +
-        gradeNames()
-          .map((n) => {
-            let winners = ranking(gs.filter((g) => gradeOf(g) === n))
+        box(
+          grades.map((n) => {
+            const winners = ranking(gs.filter((g) => gradeOf(g) === n))
             return winners.length
               ? tile(
                   n,
@@ -6411,23 +8654,9 @@ function honors(grade = '') {
                   'gold',
                 )
               : ''
-          })
-          .join('')
-      : '') +
-    head('أفضل ١٠ طلاب') +
-    (list
-      .slice(0, 10)
-      .map(([s, n], i) =>
-        tile(
-          sname(s),
-          'المركز ' + (list.findIndex((x) => x[1] === n) + 1),
-          () => go(profile, s),
-          'star',
-          badge(n + ' نقطة'),
-          i < 3 ? 'gold' : '',
-        ),
-      )
-      .join('') || empty('ابدأ بإضافة نقاط من كشف الحصة'))
+          }),
+        )
+      : '')
   )
 }
 function scheduledExams(start, end, g) {
@@ -6448,13 +8677,10 @@ function examTile(x) {
   return recordTile(
     x,
     'امتحان • ' + x.name,
-    gname(x.g) + ' • ' + x.date + ' ' + (x.time ? hourLabel(x.time) : ''),
+    [x.date === day() ? '' : dayLabel(x.date), gname(x.g)].filter(Boolean).join(' • '),
     () => go(examPage, x.id),
-    'timer',
+    x.time ? timeBox(x.time) : 'timer',
   )
-}
-function examDates(start, end, g) {
-  return scheduledExams(start, end, g).map(examTile).join('')
 }
 function pdfShelf(grade = '') {
   b.require('grade')
@@ -6546,169 +8772,32 @@ function pdfShelf(grade = '') {
   )
 }
 function dues(g = groups()[0]?.id, month = day().slice(0, 7), filter = 0) {
+  if (!g) return '<h2>دفع الشهر</h2>' + empty('أضف مجموعة أولًا')
   b.require('finance', g)
-  if (!g) return empty('أضف مجموعة أولًا')
-  const group = get('group', g),
-    start = month + '-01',
-    end = monthEnd(start)
-  const roster = all('member', 'g', g).filter(
-    (m) => m.start <= end && (!m.end || m.end > start) && m.start !== m.end,
-  )
-  const entries = all('entry', 'g', g).filter((x) => x.s && !x.item && !x.booking)
-  const period = (x) => {
-    if (x.billMonth) return x.billMonth
-    if (x.sub) return get('sub', x.sub)?.start.slice(0, 7)
-    if (x.l) return get('lesson', x.l)?.date.slice(0, 7)
-    return x.date.slice(0, 7)
-  }
-  const ledger = new Map()
-  for (const x of entries) {
-    const source = get('entry', x.reverse) || x
-    if (period(get('entry', source.appliedTo) || source) !== month) continue
-    if (!ledger.has(x.s)) ledger.set(x.s, [])
-    ledger.get(x.s).push(x)
-  }
-  const ls = lessons().filter(
-    (x) =>
-      x.g === g &&
-      x.date >= start &&
-      x.date <= end &&
-      (x.started || x.closed || all('attendance', 'l', x.id).length),
-  )
-  const ms = new Map()
-  for (const m of roster) {
-    if (!ms.has(m.s)) ms.set(m.s, [])
-    ms.get(m.s).push(m)
-  }
-  const data = new Map()
-  for (const [s, links] of ms) {
-    const student = get('student', s)
-    if (!student || student.trash) continue
-    const eligible = ls.filter((x) => links.some((m) => active(m, x.date)))
-    const from = links.map((m) => m.start).sort()[0] > start ? links.map((m) => m.start).sort()[0] : start
-    const sum = totals(ledger.get(s) || [])
-    const dueNew =
-      group.plan === 'شهري' &&
-      !all('sub', 's', s).some((x) => x.g === g && x.start <= end && x.end >= start) &&
-      !sum.fee
-    const fee = dueNew ? quote(group, student, from) : sum.fee
-    const left = fee - sum.paid
-    const state =
-      left > 0
-        ? sum.paid > 0
-          ? 'جزئي'
-          : 'لم يدفع'
-        : left < 0
-          ? 'رصيد دائن'
-          : fee || sum.paid
-            ? 'دفع'
-            : dueNew
-              ? 'بدون رسوم'
-              : 'لا مستحقات'
-    data.set(s, {
-      student,
-      from,
-      dueNew,
-      fee,
-      left,
-      state,
-      paid: sum.paid,
-      count: eligible.filter((l) => attending(att(l.id, s)?.state)).length,
-      total: eligible.length,
-    })
-  }
-  const list = [...data.values()],
-    pending = list.filter((x) => x.left > 0)
-  function collect(x) {
-    const s = x.student.id,
-      key = uid()
-    form(
-      x.student.name,
-      [
-        ['amount', 'المدفوع فعليًا', 'cash', decimal(Math.max(0, x.left)), true],
-        ['discount', 'خصم من المتبقي', 'cash', '0'],
-        ['method', 'طريقة الدفع', ['نقد', 'InstaPay', 'تحويل بنكي', 'محفظة إلكترونية']],
-      ],
-      (v) => {
-        check(v.amount + v.discount > 0 || x.dueNew, 'اكتب المبلغ')
-        check(v.discount <= Math.max(0, x.left), 'الخصم أكبر من الباقي')
-        const balance = x.left - v.discount - v.amount
-        confirmDo(
-          'مراجعة السداد',
-          x.student.name +
-            ' • ' +
-            month +
-            ' • تحصيل ' +
-            fmt(v.amount) +
-            ' • خصم ' +
-            fmt(v.discount) +
-            (balance < 0 ? ' • رصيد دائن ' : ' • باقي ') +
-            fmt(Math.abs(balance)) +
-            (x.dueNew ? ' • تفعيل اشتراك الشهر' : ''),
-          () => {
-            if (get('log', key)) return
-            const batch = []
-            const shadow = new Book(b.rows(), (items) => batch.push(...items.filter((y) => y.t !== 'log')))
-            shadow.user = b.user
-            if (x.dueNew) shadow.subscribe(s, g, x.from, end, { due: x.from })
-            if (v.discount)
-              shadow.commit(
-                'finance',
-                [{ t: 'entry', id: uid(), s, g, fee: -v.discount, billMonth: month, label: 'خصم ' + month }],
-                'خصم',
-              )
-            if (v.amount) shadow.payment([{ s, g, value: v.amount }], v.method, month, key)
-            for (const row of batch) if (row.t === 'entry') row.billMonth = month
-            b.commit('finance', batch, 'دفع الشهر ' + month, key)
-            toast(v.amount ? 'تم الحفظ • إيصال ' + get('receipt', key).number : 'تم حفظ التسوية')
-          },
-          'اعتماد',
-        )
-      },
-      'مراجعة',
-      '<p>' +
-        e(month + ' • حضر ' + x.count + ' من ' + x.total + ' • باقي ' + fmt(x.left)) +
-        '</p>' +
-        (x.dueNew
-          ? '<small>الاشتراك غير مفعّل. سيتم تسجيل رسوم هذا الشهر مرة واحدة عند الاعتماد.</small>'
-          : ''),
-    )
-  }
-  const choices = list.filter((x) => !filter || (filter === 1 ? x.left > 0 : x.left <= 0 && x.paid > 0))
+  const { list, data } = monthLedger(g, month),
+    pending = list.filter((x) => x.left > 0),
+    settled = list.filter((x) => x.left <= 0 && x.paid > 0),
+    choices = [list, pending, settled][filter],
+    paid = sum(list, 'paid'),
+    wanted = paid + sum(pending, 'left')
   return (
-    head(
-      'دفع الشهر',
-      btn(
-        month,
-        () =>
-          form(
-            'الشهر والمجموعة',
-            [
-              ['g', 'المجموعة', options(groups()), g, true],
-              ['month', 'الشهر', 'month', month, true],
-            ],
-            (v) => replace(dues, v.g, v.month),
-            'عرض',
-          ),
-        'calendar-days',
-      ),
-    ) +
-    '<section class="hero"><small>' +
-    e(groupLabel(group)) +
-    '</small><h2>' +
-    e(fmt(sum(list, 'paid'))) +
-    '</h2><small>سداد الشهر • ' +
-    pending.length +
-    ' عليهم باقي</small></section>' +
+    '<h2>دفع الشهر</h2>' +
     (groups().length > 1
-      ? '<div class="tabs">' +
-        groups()
-          .map((x) => btn(groupLabel(x), () => replace(dues, x.id, month), '', x.id === g ? 'active' : ''))
-          .join('') +
-        '</div>'
-      : '') +
-    '<small>للمجموعة فقط، دون المذكرات والعربون. السداد العام يُحسب في شهر الدفع. الرسوم التقديرية لا تدخل الدفتر قبل اعتمادها.</small>' +
-    tabs(['الكل', 'عليهم باقي', 'دفعوا'], filter, (i) => replace(dues, g, month, i)) +
+      ? chooser('المجموعة', options(groups()), g, (v) => replace(dues, v, month, filter))
+      : '<small>' + e(gname(g)) + '</small>') +
+    monthBar(month, (m) => replace(dues, g, m, filter)) +
+    '<section class="figure"><div class="row"><b class="grow">' +
+    e(fmt(paid)) +
+    '</b><small>' +
+    e('من ' + fmt(wanted)) +
+    '</small></div><div class="track"><i style="width:' +
+    (wanted && !hide ? Math.round((paid * 100) / wanted) : 0) +
+    '%"></i></div></section>' +
+    tabs(
+      ['الكل • ' + list.length, 'عليهم باقي • ' + pending.length, 'دفعوا • ' + settled.length],
+      filter,
+      (i) => replace(dues, g, month, i),
+    ) +
     searchList(
       choices.map((x) => x.student),
       (s) => {
@@ -6718,23 +8807,151 @@ function dues(g = groups()[0]?.id, month = day().slice(0, 7), filter = 0) {
           pickAttr(s) +
           ' class="bill">' +
           head(s.name, badge(x.state)) +
-          '<small>حضر ' +
-          x.count +
-          ' من ' +
-          x.total +
-          ' • ' +
-          e(x.dueNew ? 'رسوم متوقعة ' : 'رسوم ') +
-          e(fmt(x.fee)) +
-          '</small><strong>' +
-          e('دفع ' + fmt(x.paid) + (x.left < 0 ? ' • زيادة ' : ' • باقي ') + fmt(Math.abs(x.left))) +
-          '</strong>' +
-          wrap(
-            btn(x.left > 0 ? 'تسجيل الدفع' : 'تسوية', () => collect(x), 'wallet', 'primary'),
-            btn('الملف', () => go(profile, s.id)),
+          '<small>' +
+          e(
+            [
+              'حضر ' + x.count + ' من ' + x.total,
+              'المطلوب ' + fmt(x.fee),
+              x.paid && 'دفع ' + fmt(x.paid),
+              (x.left < 0 ? 'زيادة ' : 'باقي ') + fmt(Math.abs(x.left)),
+            ]
+              .filter(Boolean)
+              .join(' • '),
           ) +
+          '</small>' +
+          (x.left > 0
+            ? wrap(
+                btn('تسجيل الدفع', () => collect(x), 'wallet', 'primary'),
+                can('report')
+                  ? btn(
+                      reminded.has(day() + s.id) ? 'اتفتحت الرسالة' : 'تذكير',
+                      () => remind(s),
+                      'message-circle',
+                    )
+                  : '',
+                icon('user-round', 'ملف ' + s.name, () => go(profile, s.id)),
+              )
+            : wrap(
+                btn('تسوية', () => collect(x), 'wallet', 'link'),
+                btn('الملف', () => go(profile, s.id), 'user-round', 'link'),
+              )) +
           '</section>'
         )
       },
-    )
+    ) +
+    hint('الحساب هنا لرسوم المجموعة بس، من غير المذكرات والعربون.')
+  )
+}
+// Fees, payments and attendance of one group in one month. Fees that were never billed are estimates.
+function monthLedger(g, month) {
+  const group = get('group', g),
+    start = month + '-01',
+    end = monthEnd(start),
+    ledger = new Map(),
+    links = new Map(),
+    data = new Map()
+  for (const x of all('entry', 'g', g)) {
+    if (!x.s || x.item || x.booking || b.billedMonth(x) !== month) continue
+    if (!ledger.has(x.s)) ledger.set(x.s, [])
+    ledger.get(x.s).push(x)
+  }
+  const held = lessons().filter(
+    (x) =>
+      x.g === g &&
+      x.date >= start &&
+      x.date <= end &&
+      (x.started || x.closed || all('attendance', 'l', x.id).length),
+  )
+  for (const m of all('member', 'g', g)) {
+    if (m.start > end || (m.end && m.end <= start) || m.start === m.end) continue
+    if (!links.has(m.s)) links.set(m.s, [])
+    links.get(m.s).push(m)
+  }
+  for (const [s, ms] of links) {
+    const student = get('student', s)
+    if (!student || student.trash) continue
+    const eligible = held.filter((x) => ms.some((m) => active(m, x.date))),
+      first = ms.map((m) => m.start).sort()[0],
+      from = first > start ? first : start,
+      t = totals(ledger.get(s) || []),
+      dueNew =
+        group.plan === 'شهري' &&
+        !all('sub', 's', s).some((x) => x.g === g && x.start <= end && x.end >= start) &&
+        !t.fee,
+      fee = dueNew ? quote(group, student, from) : t.fee,
+      left = fee - t.paid
+    data.set(s, {
+      s,
+      g,
+      month,
+      student,
+      from,
+      end,
+      dueNew,
+      fee,
+      left,
+      paid: t.paid,
+      state:
+        left > 0
+          ? t.paid > 0
+            ? 'جزئي'
+            : 'لم يدفع'
+          : left < 0
+            ? 'رصيد دائن'
+            : fee || t.paid
+              ? 'دفع'
+              : dueNew
+                ? 'بدون رسوم'
+                : 'لا مستحقات',
+      count: eligible.filter((l) => attending(att(l.id, s)?.state)).length,
+      total: eligible.length,
+    })
+  }
+  return { list: [...data.values()].sort((x, y) => byName(x.student, y.student)), data }
+}
+function collect(x) {
+  const key = uid()
+  form(
+    x.student.name,
+    [
+      ['amount', 'المدفوع فعليًا', 'cash', tidy(Math.max(0, x.left)), true],
+      ['discount', 'خصم من المتبقي', 'cash', '0'],
+      ['method', 'طريقة الدفع', methods],
+      ['more', 'الدفع كان في يوم تاني؟', 'more'],
+      ['date', 'تاريخ الدفع', 'date', day(), true],
+    ],
+    (v) => {
+      check(v.amount + v.discount > 0 || x.dueNew, 'اكتب المبلغ')
+      check(v.discount <= Math.max(0, x.left), 'الخصم أكبر من الباقي')
+      check(v.date <= day(), 'راجع تاريخ الدفع')
+      const left = x.left - v.discount - v.amount,
+        parts = [{ s: x.s, value: v.amount, discount: v.discount, bill: x.dueNew ? x : undefined }],
+        shared = {
+          g: x.g,
+          month: x.month,
+          method: v.method,
+          ref: x.month,
+          date: v.date === day() ? undefined : v.date,
+        }
+      confirmDo(
+        'مراجعة السداد',
+        [
+          x.student.name,
+          monthName(x.month),
+          'تحصيل ' + fmt(v.amount),
+          v.discount && 'خصم ' + fmt(v.discount),
+          (left < 0 ? 'رصيد دائن ' : 'باقي ') + fmt(Math.abs(left)),
+        ]
+          .filter(Boolean)
+          .join(' • '),
+        () => {
+          if (!b.settle(parts, shared, key)) return
+          toast(v.amount ? 'تم الحفظ • إيصال ' + get('receipt', key).number : 'تم حفظ التسوية')
+        },
+        'اعتماد',
+      )
+    },
+    'مراجعة',
+    hint(monthName(x.month) + ' • حضر ' + x.count + ' من ' + x.total + ' • باقي ' + fmt(x.left)),
   )
 }
