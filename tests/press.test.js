@@ -143,7 +143,15 @@ test('the paper of a student never holds an answer', () => {
     const paper = examPaper(x, 'A', false, info, { design }),
       key = examPaper(x, 'A', true, info, { design })
     assert.doesNotMatch(paper, /سر |The ball is red|class="right"|class="answer"|class="why"|✓<\/b>|✗<\/b>/)
-    for (const word of ['سر الشرح', 'سر القاهرة', 'The ball is red', 'سر التصويب', 'سر المقال', 'class="right"', '✓</b>'])
+    for (const word of [
+      'سر الشرح',
+      'سر القاهرة',
+      'The ball is red',
+      'سر التصويب',
+      'سر المقال',
+      'class="right"',
+      '✓</b>',
+    ])
       assert.ok(key.includes(word), design + ' ' + word)
     assert.match(text(key), /نموذج الإجابة/)
     // Whoever sees the pages of one design apart still knows the version.
@@ -153,7 +161,9 @@ test('the paper of a student never holds an answer', () => {
 test('what the teacher types cannot break a printed page', () => {
   const evil = '<img src=x onerror=alert(1)>"\'&',
     list = [ask('اختيار', evil, [evil, evil]), ask('أكمل', evil + ' ......', [], evil)],
-    who = Object.fromEntries(Object.keys(info).map((k) => [k, k === 'color' || k === 'dir' ? info[k] : evil])),
+    who = Object.fromEntries(
+      Object.keys(info).map((k) => [k, k === 'color' || k === 'dir' ? info[k] : evil]),
+    ),
     look = { title: evil, tab: evil, place: evil, period: evil, end: evil, heads: { اختيار: evil } },
     student = { name: evil, group: evil, code: evil, note: evil, year: evil },
     pages = [
@@ -178,7 +188,16 @@ test('what the teacher types cannot break a printed page', () => {
         who,
       ),
     ]
-  for (const html of pages) {
+  // A design or a size that came with a changed backup is not a part of the page.
+  const odd = [
+    examPaper(exam(list), 'A', false, info, { design: evil, size: evil, columns: evil }),
+    cardPages([student], info, evil),
+    certificatePages(['نور'], { title: 'شهادة', body: '', date: '' }, info, evil),
+  ]
+  assert.match(odd[0], /class="leaf exam d-book normal"/)
+  assert.match(odd[1], /class="leaf cards d-cover"/)
+  assert.match(odd[2], /class="leaf wide award d-cover"/)
+  for (const html of [...pages, ...odd]) {
     assert.doesNotMatch(html, /<img src=x/)
     assert.doesNotMatch(html, /undefined|\[object/)
   }
@@ -198,10 +217,7 @@ test('stars and dots are drawn as lines, and sums stay as they are typed', () =>
 })
 test('the heading of a paper is built from what is known and nothing else', () => {
   const x = exam([ask('اختيار', 'كام؟', ['1', '2'])])
-  assert.equal(
-    examWords(x, info, 'ar').title,
-    'امتحان شهر أكتوبر في مادة رياضيات للصف الثالث الإعدادي 2026',
-  )
+  assert.equal(examWords(x, info, 'ar').title, 'امتحان شهر أكتوبر في مادة رياضيات للصف الثالث الإعدادي 2026')
   assert.equal(examWords(x, info, 'ar').tab, 'امتحانات أكتوبر')
   assert.equal(
     examWords({ ...x, name: 'مراجعة نهائية 2026' }, { teacher: 'أ. مريم' }, 'ar').title,
@@ -221,7 +237,12 @@ const light = (hex) => {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
   },
   contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05),
-  family = (color) => Object.fromEntries(inks(color).split(';').map((x) => x.slice(2).split(':')))
+  family = (color) =>
+    Object.fromEntries(
+      inks(color)
+        .split(';')
+        .map((x) => x.slice(2).split(':')),
+    )
 test('any colour that the teacher picks prints readable letters', () => {
   assert.equal(accentOf('#503CE4'), '#45E6BC')
   assert.equal(family('red').k, family('#503CE4').k)
@@ -257,6 +278,9 @@ test('printed pages share only three class names with the screens of the app', (
 })
 test('print styles use only what older phones understand', () => {
   const rules = css('print.css').replace(/\/\*[\s\S]*?\*\//g, '')
-  assert.doesNotMatch(rules, /:is\(|:where\(|:has\(|\binset:|aspect-ratio|\bmin\(|(?<!minmax|[a-z])max\(|clamp\(/)
+  assert.doesNotMatch(
+    rules,
+    /:is\(|:where\(|:has\(|\binset:|aspect-ratio|\bmin\(|(?<!minmax|[a-z])max\(|clamp\(/,
+  )
   assert.doesNotMatch(rules, /(padding|margin)-(inline|block):|(^|[\s;{])(row-)?gap:|anywhere/)
 })

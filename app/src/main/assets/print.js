@@ -47,6 +47,8 @@ export function inks(color) {
     .map(([name, value]) => '--' + name + ':' + value)
     .join(';')
 }
+// A saved choice that this version does not know falls back to the first design.
+const known = (designs, design) => (designs.some((d) => d[0] === design) ? design : designs[0][0])
 const symbol = (css = '') =>
   `<svg class="seal ${css}" viewBox="0 0 1024 1024" aria-hidden="true"><path class="body" d="${brand.symbol}"/><path class="rings" d="${brand.rings}"/><path class="vee" fill="none" stroke-width="${brand.stroke}" stroke-linecap="round" stroke-linejoin="round" d="${brand.mark}"/></svg>`
 
@@ -298,16 +300,17 @@ export function examPaper(x, code, key, info, look = {}) {
     east = lang === 'ar' && (asked.match(/[٠-٩]/g) || []).length > (asked.match(/[0-9]/g) || []).length,
     num = (s) => (east ? eastern(s) : String(s)),
     says = { ...examWords(x, info, lang), ...Object.fromEntries(Object.entries(look).filter((p) => p[1])) },
-    design = examDesigns.some((d) => d[0] === look.design) ? look.design : examDesigns[0][0],
+    design = known(examDesigns, look.design),
     columns = look.columns === 2 && !key ? 2 : 1,
-    size = look.size || 'normal',
+    room = { small: 104, normal: 92, large: 78 },
+    size = room[look.size] ? look.size : 'normal',
     ctx = {
       t,
       lang,
       num,
       key,
       look,
-      width: ({ small: 104, normal: 92, large: 78 }[size] || 92) / columns - (columns > 1 ? 4 : 0),
+      width: room[size] / columns - (columns > 1 ? 4 : 0),
     },
     parts = sections(questions),
     total = num(x.max),
@@ -603,8 +606,9 @@ const card = (s, info) =>
       '</b></div>') +
   '</div>'
 // Ten cards of the bank-card size fill one A4 page.
-export function cardPages(list, info, design) {
-  const pages = []
+export function cardPages(list, info, look) {
+  const pages = [],
+    design = known(cardDesigns, look)
   for (let i = 0; i < list.length; i += 10)
     pages.push(
       '<div class="leaf cards d-' +
@@ -637,17 +641,17 @@ const medal =
     return (i ? 'L' : 'M') + (50 + r * Math.sin(a)).toFixed(1) + ' ' + (50 - r * Math.cos(a)).toFixed(1)
   }).join(' ') +
   ' Z"/><circle class="disc" cx="50" cy="50" r="34"/><path class="star" d="M50 27 L56.5 41.6 L72 43 L60.3 53.4 L63.8 69 L50 60.8 L36.2 69 L39.7 53.4 L28 43 L43.5 41.6 Z"/></svg>'
-export const certificatePages = (people, words, info, design) =>
+export const certificatePages = (people, words, info, look) =>
   '<div class="pages">' +
   people
     .map(
       (name) =>
         '<div class="leaf wide award d-' +
-        design +
+        known(certificateDesigns, look) +
         '" dir="' +
         info.dir +
         '" style="' +
-        (design === 'plain' ? '' : inks(info.color)) +
+        (look === 'plain' ? '' : inks(info.color)) +
         '"><i class="corner one"></i><i class="corner two"></i>' +
         symbol('ghost') +
         '<div class="frame"><div class="from">' +

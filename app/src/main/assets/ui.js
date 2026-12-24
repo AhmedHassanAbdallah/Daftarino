@@ -4349,7 +4349,10 @@ const lookOf = (kind) => ownLooks[kind] || cfg().looks?.[kind] || 'cover'
 const designTabs = (kind, designs) =>
   tabs(
     designs.map((d) => d[1]),
-    designs.findIndex((d) => d[0] === lookOf(kind)),
+    Math.max(
+      0,
+      designs.findIndex((d) => d[0] === lookOf(kind)),
+    ),
     (i) => {
       if (owner())
         b.commit('owner', [{ ...cfg(), looks: { ...cfg().looks, [kind]: designs[i][0] } }], 'شكل المطبوعات')

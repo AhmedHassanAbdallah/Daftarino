@@ -1,6 +1,6 @@
 #!/bin/bash
 # Puts the signed app in a draft release that only the repository's owner sees. The owner publishes it.
-#   bash release/draft.sh 1.4.0
+#   bash release/draft.sh 1.5.0
 set -euo pipefail
 tag=v$1
 app=Daftarino-$1.apk

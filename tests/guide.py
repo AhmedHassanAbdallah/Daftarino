@@ -27,6 +27,22 @@ with sync_playwright() as ctx:
     app.get_by_text('المجموعات',exact=True).first.click()
     app.get_by_text('لائحة الشرف',exact=True).first.click()
     honors=enc(app.screenshot())
+    app.evaluate('''()=>{const rows=JSON.parse(localStorage.demo),g=rows.find(r=>r.t==='group'),own=rows.filter(r=>r.t==='settings').pop()
+      const ask=(type,name,options=[],points=1)=>({type,name,options,points,key:'1',explain:'',lesson:'الأعداد'})
+      const list=[ask('اختيار','ناتج جمع 125 + 375 يساوي ..........',['400','500','600','250']),ask('اختيار','العدد الأولي من بين الأعداد الآتية هو ..........',['9','15','17','21']),
+       ask('اختيار','محيط مربع طول ضلعه 6 سم يساوي .......... سم',['12','24','36','18']),ask('صح أو خطأ','كل مستطيل هو مربع.',['صح','خطأ']),ask('أكمل','مساحة المستطيل = الطول × ..........'),
+       ask('مقالي','مع أحمد 250 جنيهًا، اشترى كتابين سعر الواحد 65 جنيهًا. كم يتبقى معه؟',[],3)]
+      rows.push({...own,specialty:'الرياضيات',center:'سنتر النور',contact:'01000000000'},{t:'exam',id:'guide',name:'شهر أكتوبر',g:g.id,date:'2026-10-20',duration:60,instructions:'',max:8,models:{A:list,B:list,C:list,D:list}})
+      localStorage.demo=JSON.stringify(rows)}''')
+    app.reload()
+    app.get_by_text("جرّب ببيانات تدريبية", exact=True).click()
+    app.wait_for_selector('nav')
+    app.locator('nav button').last.click()
+    app.get_by_text('الامتحانات',exact=True).first.click()
+    app.locator('main .tile',has_text='شهر أكتوبر').click()
+    app.get_by_text('الأسئلة',exact=True).first.click()
+    app.wait_for_function("()=>!!document.querySelector('.pages.ready')")
+    exam=enc(app.screenshot())
     pdf=browser.new_page()
     font=enc(Path("app/src/main/assets/Cairo.ttf").read_bytes())
     html="""<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
@@ -43,10 +59,10 @@ with sync_playwright() as ctx:
     footer{position:absolute;bottom:12mm;right:15mm;left:15mm;font-size:14px}
     </style>""".replace('FONTDATA',font)
     def page(i,title,desc,shot,steps,tip):
-        s=f'<section><header><b>دفترينو &nbsp; / &nbsp; دليل البداية</b><span>الإصدار &nbsp; 1.4.0</span></header><h1>{title}</h1><p>{desc}</p><main><div>'
+        s=f'<section><header><b>دفترينو &nbsp; / &nbsp; دليل البداية</b><span>الإصدار &nbsp; 1.5.0</span></header><h1>{title}</h1><p>{desc}</p><main><div>'
         for h,p in steps:
             s+=f'<h2>{h}</h2><p>{p}</p>'
-        return s+f'</div><img src="data:image/png;base64,{shot}"></main><aside>{tip}</aside><footer>صور من اختبار الواجهة في المتصفح ببيانات وهمية<b>{i} من 4</b></footer></section>'
+        return s+f'</div><img src="data:image/png;base64,{shot}"></main><aside>{tip}</aside><footer>صور من اختبار الواجهة في المتصفح ببيانات وهمية<b>{i} من 5</b></footer></section>'
     html+=page(1,"أول خمس دقايق","ابدأ بالدفتر التدريبي علشان تتعرّف على الحصة والتحصيل من غير بيانات طلاب حقيقيين.",home,[
         ("1 &nbsp; ثبّت دفترينو","على أندرويد 9 أو أحدث، افتح ملف التطبيق من «الملفات». لو سمحت بالتثبيت من المصدر ده، اقفل السماح بعد ما تخلص."),
         ("2 &nbsp; افتح الدفتر التدريبي","اختار «جرّب ببيانات تدريبية». هتلاقي مجموعة تالتة إعدادي وفيها 6 طلاب. علامة العين فوق بتخفي المبالغ قبل ما تورّي الشاشة لحد."),
@@ -67,6 +83,11 @@ with sync_playwright() as ctx:
         ("11 &nbsp; كشوف جاهزة","من «المزيد» افتح «كشف الحضور» أو «كشف الدرجات»، واطبع أو احفظ PDF أو Excel."),
         ("12 &nbsp; نسخة احتياطية","من «المزيد» افتح «نسخة أمان» واحفظ نسخة بكلمة مرور بره الموبايل، وجرّب تفتحها.")],
         "مفيش طريقة لاسترجاع كلمة مرور النسخة، فاحتفظ بيها في مكان آمن. ملفات PDF وExcel مش مشفّرة، فابعت لكل أسرة تقرير ابنها لوحده.")
+    html+=page(5,"الامتحانات والمطبوعات","ورقة بشكل كتاب مدرسي، والتطبيق بيظبط الأرقام والدرجات والمسافات.",exam,[
+        ("13 &nbsp; اكتب الأسئلة مرة","من «المزيد» افتح «بنك الأسئلة»: اختيار، صح أو خطأ، أكمل، رتّب، صوّب، ومقالي. مكان الفراغ اكتب نقط ورا بعض."),
+        ("14 &nbsp; اختار الشكل","«امتحان جديد» بيعمل أربع نماذج. افتح «الأسئلة» واختار «كتاب» أو «دفترينو» أو «موفّر للحبر»، ومن «خيارات الورقة» حجم الخط والأعمدة والكلام."),
+        ("15 &nbsp; لونك على كل المطبوعات","من «الإعدادات» افتح «بيانات المدرّس» واكتب المادة والهاتف واختار اللون. بيظهروا على الامتحانات والكارنيهات والشهادات والإيصالات والتقارير.")],
+        "الصفحة اللي قدامك على الشاشة هي الورقة اللي بتطلع من الطابعة. اطبع ورقة واحدة الأول وراجعها.")
     pdf.set_content(html+'</html>')
     pdf.evaluate('document.fonts.ready')
     pdf.pdf(path=out,format="A4",print_background=True)
