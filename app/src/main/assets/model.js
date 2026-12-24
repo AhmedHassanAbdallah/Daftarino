@@ -48,6 +48,9 @@ export function dialNumber(value, currency = 'EGP') {
     else if (code === '20' && /^1[0125]\d{8}$/.test(number)) number = code + number
     else if (code !== '20' && number.length <= 9) number = code + number
   }
+  // "+20 010…" keeps the local zero by mistake, and no such number can be reached.
+  const code = Object.values(dialCodes).find((x) => number.startsWith(x + '0'))
+  if (code) number = code + number.slice(code.length + 1)
   return /^[1-9]\d{8,14}$/.test(number) ? number : ''
 }
 export const places = (c) => (['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD'].includes(c) ? 3 : 2)

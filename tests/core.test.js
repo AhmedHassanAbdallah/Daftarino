@@ -517,6 +517,7 @@ test('phone numbers become dialable international numbers', () => {
     1001234567: '201001234567',
     '+20 100 123 4567': '201001234567',
     '00201001234567': '201001234567',
+    '+20 0100 123 4567': '201001234567',
     201001234567: '201001234567',
     '': '',
     12345: '',
@@ -525,6 +526,7 @@ test('phone numbers become dialable international numbers', () => {
   assert.equal(dialNumber('0551234567', 'SAR'), '966551234567')
   assert.equal(dialNumber('55123456', 'KWD'), '96555123456')
   assert.equal(dialNumber('+201001234567', 'KWD'), '201001234567')
+  assert.equal(dialNumber('+966 055 123 4567'), '966551234567')
 })
 test('a package used up early renews at once and follows an uncharged mark', () => {
   const b = base(),
