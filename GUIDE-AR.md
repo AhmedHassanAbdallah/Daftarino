@@ -123,7 +123,7 @@ node tests/bench.js
 
 ```sh
 python -m http.server 4567 --bind 127.0.0.1 --directory app/src/main/assets &
-for t in ui documents workflows privacy extended simple daily profile fonts weekly biometric menus brand school filters guide; do python tests/$t.py; done
+for t in ui documents workflows privacy extended simple daily roles profile fonts weekly biometric menus brand school filters guide; do python tests/$t.py; done
 ```
 
 تستخدم هذه الاختبارات بيانات مؤقتة في متصفح منفصل. لا تفتح نسخة المتصفح للبيانات الحقيقية. اختبار Android في tests/android.sh مخصص لمحاكي جديد دون بيانات. يُنشئ دفترًا على المحاكي ويتركه للفحص. لا تُشغّله على هاتف المدرس. اختبارات خدمة التطوير تفتح اتصالًا محليًا مؤقتًا على 127.0.0.1 فقط. لا تعرض الخدمة للإنترنت.

@@ -873,7 +873,8 @@ function form(title, fields, submit, cta = 'حفظ', intro = '') {
         '</details>'
       : '') +
     '<p class="error" role="alert"></p><button class="primary full">' +
-    e(cta) +
+    // The same Arabic word names a revision lesson elsewhere.
+    e(cta === 'مراجعة' ? tr(cta, 'Review') : cta) +
     '</button></form>'
   const form = dlg.querySelector('form')
   form.querySelectorAll('input[type=file][name=photo],input[type=file][name=logo]').forEach((input) => {
@@ -2734,9 +2735,11 @@ function overview(s, ms, now) {
               '<div class="person">' +
               tile(name, phone, fn, 'user-round') +
               icon('phone', 'اتصال ' + name, () => dial(phone)) +
-              icon('message-circle', 'واتساب ' + name, () =>
-                toWhatsApp(phone, 'السلام عليكم، بخصوص ' + s.name + '\n' + cfg().name),
-              ) +
+              (can('report', null, s.id)
+                ? icon('message-circle', 'واتساب ' + name, () =>
+                    toWhatsApp(phone, 'السلام عليكم، بخصوص ' + s.name + '\n' + cfg().name),
+                  )
+                : '') +
               '</div>',
           )
           .join('') +

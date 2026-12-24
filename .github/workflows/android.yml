@@ -39,6 +39,7 @@ jobs:
           python tests/extended.py
           python tests/simple.py
           python tests/daily.py
+          python tests/roles.py
           python tests/profile.py
           python tests/fonts.py
           python tests/weekly.py

@@ -941,3 +941,13 @@ test('a renewal can take the new price of the group without touching the old one
   assert.deepEqual([b.get('sub', old.id).plan.price, b.balance(s).debt], [35000, 75000])
   assert.throws(() => b.renew(next.id, false, '', { ...group, plan: 'شهري' }))
 })
+import { readFileSync } from 'node:fs'
+test('screen heights have a fallback for phones without WebView updates', () => {
+  const css = readFileSync(new URL('../app/src/main/assets/style.css', import.meta.url), 'utf8')
+  const lines = css.split('\n').map((x) => x.trim())
+  for (const [i, line] of lines.entries()) {
+    const unit = /^([a-z-]+): .*\d[ds]vh/.exec(line)
+    if (unit) assert.match(lines[i - 1], new RegExp('^' + unit[1] + ': .*\\dvh'), line)
+  }
+  assert.match(css, /max-height: 92vh;\s+max-height: 92dvh;\s+overflow: auto;/)
+})

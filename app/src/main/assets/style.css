@@ -385,7 +385,10 @@ dialog {
   background: var(--card);
   width: 100%;
   padding: 0 19px 18px;
+  /* Phones without WebView updates know neither dvh nor a scrolling dialog. */
+  max-height: 92vh;
   max-height: 92dvh;
+  overflow: auto;
   position: fixed;
   bottom: 0;
   top: auto;
@@ -863,21 +866,35 @@ header strong {
     gap: 2px;
   }
 }
-.legacyGap .states button + .states button,
-.legacyGap .scores button + .scores button,
+.legacyGap .states button + button,
+.legacyGap .scores button + button,
 .legacyGap .classbar button + button,
 .legacyGap .tabs button + button,
+.legacyGap header > * + *,
 .legacyGap .roll .icon {
-  margin-right: 4px;
+  margin-inline-start: 4px;
 }
 .legacyGap .wrap button {
   margin: 3px;
 }
-.legacyGap button svg {
-  margin-left: 4px;
+.legacyGap button svg,
+.legacyGap .row > svg {
+  margin-inline-end: 4px;
 }
 .legacyGap .icon svg {
-  margin-left: 0;
+  margin-inline-end: 0;
+}
+.legacyGap nav svg {
+  margin: 0 0 3px;
+}
+.legacyGap .grid button b {
+  margin-top: 5px;
+}
+.legacyGap .search input {
+  margin-inline-start: 10px;
+}
+.legacyGap label.check input {
+  margin-inline-end: 10px;
 }
 .states button,
 .scores button {
