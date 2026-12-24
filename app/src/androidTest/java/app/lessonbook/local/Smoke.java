@@ -256,6 +256,13 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
 """);
   }
 
+  // The stored rows as one value, so that an update can show it left them as they were.
+  private String fingerprint() throws Exception {
+    byte[] rows = js("Device.read('main')").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(rows);
+    return String.format("%064x", new java.math.BigInteger(1, hash));
+  }
+
   @Override
   public void onStart() {
     Bundle result = new Bundle();
@@ -322,7 +329,8 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
         verifyLedger();
         result.putString(
             "stream",
-            "PASS Android cold process restart, one receipt and one attendance, seven remaining");
+            "PASS Android cold process restart, one receipt and one attendance, seven remaining, ledger "
+                + fingerprint());
         finish(Activity.RESULT_OK, result);
         return;
       }

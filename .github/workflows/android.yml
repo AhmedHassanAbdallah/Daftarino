@@ -5,13 +5,36 @@ on:
   workflow_dispatch:
     inputs:
       signed:
-        description: Sign release using repository secrets
+        description: نسخة موقّعة جاهزة للتثبيت، من فرع main
         type: boolean
         default: false
 permissions:
   contents: read
 jobs:
+  key:
+    if: ${{ inputs.signed }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Signed packages come from main only
+        if: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          echo '::error title=التوقيع::النسخة الموقّعة بتطلع من فرع main بس.'
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check the owner's key before the long build
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: bash release/sign.sh
   verify:
+    needs: key
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -60,21 +83,12 @@ jobs:
       - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
       - run: chmod +x gradlew && ./gradlew test lint assembleDebug assembleDebugAndroidTest
       - name: Unsigned packages
-        if: ${{ !inputs.signed }}
         run: ./gradlew assembleRelease bundleRelease
-      - name: Signed packages on manual request
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.signed && github.ref == 'refs/heads/main' }}
-        env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Rehearse signing with throwaway keys
         run: |
-          export STORE_FILE="$RUNNER_TEMP/upload.jks"
-          trap 'rm "$STORE_FILE"' EXIT
-          test -n "$KEYSTORE_B64"
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$STORE_FILE"
-          ./gradlew --no-daemon assembleRelease bundleRelease
+          cd app/build/outputs
+          bash ../../../tests/sign.sh "$PWD/apk/release/app-release-unsigned.apk" \
+            "$PWD/bundle/release/app-release.aab" "$PWD/apk/androidTest/debug/app-debug-androidTest.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: Android-output
@@ -96,6 +110,7 @@ jobs:
           arch: x86_64
           avd-name: teacher-source
           script: |
+            bash tests/update.sh
             bash tests/android.sh
             bash tests/portable.sh "$(adb get-serialno)" save "$RUNNER_TEMP/teacher-fixture.lbk"
       - name: Restore the encrypted test fixture on a separate Android installation
@@ -108,3 +123,40 @@ jobs:
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             bash tests/portable.sh "$(adb get-serialno)" restore "$RUNNER_TEMP/teacher-fixture.lbk"
+  release:
+    needs: [key, verify]
+    if: ${{ inputs.signed }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Android-output
+          path: build/out
+      - name: Sign the tested packages with the owner's key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          version=$(sed -n "s/.*versionName '\(.*\)'/\1/p" app/build.gradle)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          bash release/sign.sh "$(find build/out -name app-release-unsigned.apk)" "Daftarino-$version.apk" \
+            "$(find build/out -name app-release.aab)" "Daftarino-$version.aab"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Signed-output
+          path: |
+            Daftarino-*.apk
+            Daftarino-*.aab
+      - name: Draft release, for the owner to download and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash release/draft.sh "$VERSION"

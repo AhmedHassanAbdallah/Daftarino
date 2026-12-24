@@ -1,0 +1,50 @@
+#!/bin/bash
+# Checks the owner's signing key, then signs the release packages with it.
+#   bash release/sign.sh                                    checks the key only
+#   bash release/sign.sh in.apk out.apk [in.aab out.aab]    checks, signs, and reads the signature back
+# KEYSTORE_B64 is the key file as Base64 text, and STORE_PASSWORD opens it. KEY_PASSWORD is only for a key that
+# has a password of its own. Android refuses an update signed by any key but the first one, so this stops unless
+# the key belongs to cert.pem, the certificate of the published app. Never prints the key or its password.
+set -euo pipefail
+stop() {
+  echo "::error title=التوقيع::$1"
+  exit 1
+}
+[[ -n "${KEYSTORE_B64:-}" ]] || stop 'القيمة KEYSTORE_B64 مش متسجلة في أسرار المستودع.'
+[[ -n "${STORE_PASSWORD:-}" ]] || stop 'القيمة STORE_PASSWORD مش متسجلة في أسرار المستودع.'
+# Pasted text can bring line breaks and invisible direction marks with it.
+export STORE_PASSWORD="${STORE_PASSWORD//[$'\r\n']/}"
+export KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+key=$work/key
+printf '%s' "${KEYSTORE_B64##*base64,}" | sed '/-----/d' | LC_ALL=C tr -cd 'A-Za-z0-9+/=' |
+  base64 --decode 2> /dev/null > "$key" || stop 'نص KEYSTORE_B64 ناقص. انسخه كله تاني.'
+
+if ! list=$(keytool -J-Duser.language=en -list -v -keystore "$key" -storepass:env STORE_PASSWORD 2>&1); then
+  [[ "$list" == *password* ]] && stop 'كلمة المرور STORE_PASSWORD مش بتفتح ملف التوقيع. اكتبها تاني.'
+  stop 'النص المتسجل في KEYSTORE_B64 مش ملف توقيع سليم. جهّزه تاني من ملف التوقيع نفسه.'
+fi
+cert=$(openssl x509 -in "${CERT:-$(dirname "$0")/cert.pem}" -noout -fingerprint -sha256 | cut -d= -f2)
+name=$(awk -v cert="$cert" '
+  /^Alias name: / { name = substr($0, 13); private = seen = 0 }
+  /^Entry type: PrivateKeyEntry/ { private = 1 }
+  $1 == "SHA256:" && !seen++ && private && $2 == cert { print name; exit }' <<< "$list")
+[[ -n "$name" ]] || stop 'ده مفتاح تاني غير مفتاح النسخة المنشورة، والتحديث بيه مش هيتثبّت فوقها.'
+keytool -certreq -keystore "$key" -alias "$name" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD \
+  > /dev/null 2>&1 || stop 'المفتاح جوه الملف له كلمة مرور تانية. سجّلها باسم KEY_PASSWORD.'
+echo 'المفتاح سليم، وهو نفس مفتاح النسخة المنشورة.'
+[[ $# -gt 0 ]] || exit 0
+
+apksigner=$(command -v apksigner || printf '%s\n' "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+"$apksigner" sign --ks "$key" --ks-key-alias "$name" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+  --v4-signing-enabled false --out "$2" "$1"
+digest=$(tr -d : <<< "${cert,,}")
+"$apksigner" verify --print-certs "$2" | grep -q "certificate SHA-256 digest: $digest" || stop 'توقيع ملف APK مش مظبوط.'
+echo "اتوقّع: $2"
+if [[ $# -gt 2 ]]; then
+  jarsigner -keystore "$key" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD -digestalg SHA-256 \
+    -sigalg SHA256withRSA -signedjar "$4" "$3" "$name" > /dev/null
+  keytool -printcert -jarfile "$4" | grep -q "$cert" || stop 'توقيع ملف AAB مش مظبوط.'
+  echo "اتوقّع: $4"
+fi
