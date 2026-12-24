@@ -226,7 +226,11 @@ test('the heading of a paper is built from what is known and nothing else', () =
   const english = examWords({ ...x, name: 'October Test' }, info, 'en')
   assert.equal(english.tab, 'October Tests')
   assert.equal(english.period, 'October Test 2026')
-  assert.equal(english.title, 'امتحان في مادة رياضيات للصف الثالث الإعدادي 2026')
+  assert.equal(english.title, 'امتحان شهر أكتوبر في مادة رياضيات للصف الثالث الإعدادي 2026')
+  assert.equal(
+    examWords({ ...x, name: 'Unit 3' }, info, 'en').title,
+    'امتحان في مادة رياضيات للصف الثالث الإعدادي 2026',
+  )
   const bare = text(examPaper(x, 'A', false, { teacher: 'أ. مريم', color: '#503CE4' }))
   assert.doesNotMatch(bare, /undefined|null|NaN/)
 })

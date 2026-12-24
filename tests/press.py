@@ -87,7 +87,7 @@ with sync_playwright() as pp:
  def open_exam(name):
   p.locator('nav button').last.click();click('الامتحانات');p.locator('main .tile',has_text=name).first.click()
  # Exams: three designs, both languages, the key, all versions together, and a long exam in one and two columns.
- for name,title,count in (('شهر أكتوبر','امتحان شهر أكتوبر في مادة الرياضيات',11),('October Test','امتحان في مادة اللغة الإنجليزية للصف الثالث الابتدائي',10)):
+ for name,title,count in (('شهر أكتوبر','امتحان شهر أكتوبر في مادة الرياضيات',11),('October Test','امتحان شهر أكتوبر في مادة اللغة الإنجليزية للصف الثالث الابتدائي',10)):
   open_exam(name);click('الأسئلة')
   for design in ('كتاب','دفترينو','موفّر للحبر'):
    click(design)

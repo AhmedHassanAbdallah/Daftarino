@@ -262,15 +262,23 @@ export function examWords(x, info, lang) {
   const t = texts[lang],
     ar = texts.ar,
     year = x.date.slice(0, 4),
-    month = (style) =>
-      new Intl.DateTimeFormat(t.locale, { month: 'long', timeZone: 'UTC', ...style }).format(
+    month = (style, locale = t.locale) =>
+      new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC', ...style }).format(
         new Date(x.date + 'T12:00:00Z'),
       ),
     // A name written in English stands beside the date, and the full Arabic line keeps the rest.
     foreign = latin.test(x.name) && !arabic.test(x.name),
     native = arabic.test((info.subject || '') + (info.grade || '')),
     dated = (text) => (text.includes(year) ? text : text + ' ' + year),
-    named = /^(امتحان|اختبار|تقييم|مراجع|واجب|كويز|تدريب|نموذج)/.test(x.name) ? x.name : 'امتحان ' + x.name
+    named = foreign
+      ? // «October Test» names the month of its date, so the Arabic line says it as well.
+        'امتحان' +
+        (x.name.toLowerCase().includes(month({}, 'en-GB').toLowerCase())
+          ? ' شهر ' + month({}, ar.locale)
+          : '')
+      : /^(امتحان|اختبار|تقييم|مراجع|واجب|كويز|تدريب|نموذج)/.test(x.name)
+        ? x.name
+        : 'امتحان ' + x.name
   return {
     tab: t.tests(month()),
     title:
@@ -278,7 +286,7 @@ export function examWords(x, info, lang) {
         ? dated([x.name, info.subject, info.grade].filter(Boolean).join(' • '))
         : dated(
             [
-              foreign ? 'امتحان' : named,
+              named,
               info.subject && (arabic.test(info.subject) ? 'في ' + ar.subject(info.subject) : info.subject),
               info.grade &&
                 (arabic.test(info.grade) ? 'للصف ' + info.grade.replace(/^(ال)?صف\s+/, '') : info.grade),
