@@ -501,3 +501,133 @@ test('annual transfer preserves money and package expiry, filters comparisons an
   b.user = { id: 'A', role: 'مساعد' }
   assert.throws(() => b.compareYears(year))
 })
+import { dialNumber } from '../app/src/main/assets/model.js'
+test('phone numbers become dialable international numbers', () => {
+  const numbers = {
+    '01001234567': '201001234567',
+    '٠١٠٠١٢٣٤٥٦٧': '201001234567',
+    '1001234567': '201001234567',
+    '+20 100 123 4567': '201001234567',
+    '00201001234567': '201001234567',
+    '201001234567': '201001234567',
+    '': '',
+    12345: '',
+  }
+  for (const [typed, expected] of Object.entries(numbers)) assert.equal(dialNumber(typed), expected, typed)
+  assert.equal(dialNumber('0551234567', 'SAR'), '966551234567')
+  assert.equal(dialNumber('55123456', 'KWD'), '96555123456')
+  assert.equal(dialNumber('+201001234567', 'KWD'), '201001234567')
+})
+test('a package used up early renews at once and follows an uncharged mark', () => {
+  const b = base(),
+    d = b.day(),
+    from = addDays(d, -10)
+  b.commit('owner', [{ ...b.get('group', 'g'), count: 2 }], 'two lessons')
+  const s = b.student('م', 'g', {}, from)
+  b.subscribe(s, 'g', from, addDays(d, 20))
+  const first = b.all('sub')[0]
+  const attend = (date) => {
+    const l = b.lesson('g', date, '10:00')
+    b.commit('attend', [l], 'new')
+    return l
+  }
+  b.mark(attend(addDays(d, -7)).id, [{ s, state: 1 }])
+  assert.equal(b.usedUp(first), false)
+  assert.throws(() => b.renew(first.id, true))
+  b.mark(attend(addDays(d, -3)).id, [{ s, state: 1 }])
+  assert.equal(b.usedUp(first), true)
+  const today = attend(d)
+  assert.throws(() => b.mark(today.id, [{ s, state: 1 }]), /انتهت الحصص/)
+  b.mark(today.id, [{ s, state: 4 }])
+  b.renew(first.id, false, d)
+  b.renew(first.id, false, d)
+  const [old, next] = b.all('sub')
+  assert.deepEqual([old.end, old.plannedEnd], [addDays(d, -1), addDays(d, 20)])
+  assert.deepEqual([next.start, next.end, next.plannedEnd], [d, addDays(d, 30), undefined])
+  assert.equal(b.all('sub').length, 2)
+  b.mark(today.id, [{ s, state: 1 }])
+  assert.equal(b.get('attendance', today.id + '_' + s).subscription, next.id)
+  assert.equal(b.remaining(next), 1)
+  assert.equal(b.remaining(b.get('sub', first.id)), 0)
+  assert.equal(b.balance(s).debt, 70000)
+  // The lesson that used the last unit today keeps its own package.
+  b.mark(attend(d).id, [{ s, state: 1 }])
+  b.renew(next.id, false, d)
+  assert.equal(b.all('sub')[2].start, addDays(d, 1))
+})
+test('attendance can be prepared without saving, and excused from charging', () => {
+  const b = base(),
+    paid = b.student('أ', 'g'),
+    unpaid = b.student('ب', 'g'),
+    l = b.lesson('g')
+  b.subscribe(paid, 'g', b.day(), addDays(b.day(), 30))
+  b.commit('attend', [l], 'new')
+  assert.throws(() => b.marking(l.id, [{ s: unpaid, state: 1 }]), /فعّل الاشتراك/)
+  assert.equal(b.marking(l.id, [{ s: paid, state: 1 }]).length, 2)
+  assert.equal(b.all('attendance').length, 0)
+  b.mark(l.id, [
+    { s: unpaid, state: 1, free: true },
+    { s: paid, state: 1 },
+  ])
+  const row = () => b.get('attendance', l.id + '_' + unpaid)
+  assert.deepEqual([row().state, row().free, row().fee, row().units], [1, true, 0, 0])
+  assert.equal(b.balance(unpaid).units, 0)
+  // Changing the state keeps the exemption until it is removed on purpose.
+  b.mark(l.id, [{ s: unpaid, state: 2 }])
+  assert.deepEqual([row().state, row().free, row().units], [2, true, 0])
+  b.subscribe(unpaid, 'g', b.day(), addDays(b.day(), 30))
+  b.mark(l.id, [{ s: unpaid, state: 2, free: false }])
+  assert.deepEqual([row().free, row().units], [undefined, -1])
+  assert.equal(b.balance(unpaid).units, 7)
+  b.mark(l.id, [{ s: paid, state: 1, free: true }])
+  assert.equal(b.balance(paid).units, 8)
+})
+test('a payment can carry an earlier date but never a future one', () => {
+  const b = base(),
+    s = b.student('ع', 'g'),
+    before = addDays(b.day(), -2)
+  const pay = (date) => b.payment([{ s, g: 'g', value: 500, date }], 'نقد')
+  const receipt = b.get('receipt', pay(before))
+  assert.equal(receipt.date, before)
+  assert.equal(receipt.items[0].date, before)
+  assert.equal(b.get('receipt', pay()).items[0].date, b.day())
+  assert.throws(() => pay(addDays(b.day(), 1)))
+  assert.throws(() => pay('2026-1-1'))
+})
+test('open weekly appointments continue once, skip missed weeks and keep clashes visible', () => {
+  const b = base(),
+    d = b.day(),
+    slot = { date: addDays(d, -8), time: '17:00' }
+  const seed = b.lesson('g', addDays(d, -7), '18:00', { series: 'S', repeat: true, slot })
+  b.commit('teach', [seed, b.lesson('g', addDays(d, 13), '17:30')], 'seed')
+  const added = b.continueWeekly()
+  assert.deepEqual(
+    added.map((x) => [x.date, x.time, !!x.cancel]),
+    [
+      [addDays(d, 6), '17:00', false],
+      [addDays(d, 13), '17:00', true],
+      [addDays(d, 20), '17:00', false],
+      [addDays(d, 27), '17:00', false],
+    ],
+  )
+  assert.ok(added[1].cancelReason && added.every((x) => x.repeat && x.slot.time === '17:00'))
+  assert.equal(b.continueWeekly().length, 0)
+  const last = b.all('lesson').find((x) => x.date === addDays(d, 27))
+  b.commit('teach', [{ ...last, slot: { ...last.slot, date: addDays(d, 27) }, repeat: false }], 'stop')
+  assert.equal(b.continueWeekly(40, 60).length, 0)
+  b.user = { id: 'x', role: 'مدرس' }
+  assert.deepEqual(b.continueWeekly(400, 500), [])
+})
+test('spreadsheet import restores the zero that Excel removes', () => {
+  const rows = [
+    ['الاسم', 'الهاتف'],
+    ['منى', '1012345678'],
+    ['سعاد', '٠١٢٣٤٥٦٧٨٩'],
+  ].slice(1)
+  const { accepted } = previewImport(rows, { name: 0, phone: 1 }, [])
+  assert.deepEqual(
+    accepted.map((x) => x.phone),
+    ['01012345678', '0123456789'],
+  )
+  assert.equal(previewImport(rows, { name: 0, phone: 1 }, accepted).errors.length, 2)
+})

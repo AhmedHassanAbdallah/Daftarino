@@ -152,6 +152,7 @@ export function xlsx(rows) {
   const ns = 'http://schemas.openxmlformats.org/',
     main = ns + 'spreadsheetml/2006/main',
     rel = ns + 'officeDocument/2006/relationships'
+  const column = (n) => (n > 25 ? column(Math.floor(n / 26) - 1) : '') + String.fromCharCode(65 + (n % 26))
   const links = (type, target) =>
     enc.encode(
       '<Relationships xmlns="' +
@@ -193,7 +194,7 @@ export function xlsx(rows) {
                 .map(
                   (x, j) =>
                     '<c r="' +
-                    String.fromCharCode(65 + j) +
+                    column(j) +
                     (i + 1) +
                     '" t="inlineStr"><is><t>' +
                     escape(x) +
@@ -245,9 +246,11 @@ export function previewImport(rows, map, existing) {
     keys = new Set(existing.map((x) => x.importKey).filter(Boolean))
   rows.forEach((row, i) => {
     const name = row[map.name]?.trim(),
-      phone = digits(row[map.phone] || '').replace(/[\s-]/g, ''),
+      typed = digits(row[map.phone] || '').replace(/[\s-]/g, ''),
+      // Spreadsheets drop the first zero of an Egyptian mobile number.
+      phone = typed.replace(/^(1[0125]\d{8})$/, '0$1'),
       grade = row[map.grade] || ''
-    let key = JSON.stringify([name, phone, grade, row[map.code] || ''])
+    let key = JSON.stringify([name, typed, grade, row[map.code] || ''])
     let problem = !name
       ? 'الاسم مطلوب'
       : phone && !/^\+?\d{7,15}$/.test(phone)

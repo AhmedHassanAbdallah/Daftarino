@@ -36,7 +36,7 @@ final class Reports {
     p.setTypeface(face);
     p.setTextSize(19);
     p.setTextAlign(Paint.Align.RIGHT);
-    p.setColor(0xff00685c);
+    p.setColor(0xff503ce4);
     Canvas canvas = page.getCanvas();
     canvas.drawText(teacher, 550, 56, p);
     if (logo != null) canvas.drawBitmap(logo, null, new Rect(45, 25, 85, 65), p);
@@ -68,9 +68,9 @@ final class Reports {
   private void chart(int percent) {
     if (y + 18 > 785) start();
     Paint p = new Paint();
-    p.setColor(0xffe4efee);
+    p.setColor(0xffeceaff);
     page.getCanvas().drawRect(45, y, 550, y + 7, p);
-    p.setColor(0xff00685c);
+    p.setColor(0xff503ce4);
     page.getCanvas().drawRect(550 - 5.05f * percent, y, 550, y + 7, p);
     y += 18;
   }

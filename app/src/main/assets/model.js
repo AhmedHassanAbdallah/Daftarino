@@ -23,6 +23,33 @@ export const norm = (s) =>
 export const check = (ok, msg) => {
   if (!ok) throw Error(msg)
 }
+const dialCodes = {
+  EGP: '20',
+  SAR: '966',
+  AED: '971',
+  KWD: '965',
+  BHD: '973',
+  OMR: '968',
+  JOD: '962',
+  QAR: '974',
+  TND: '216',
+  MAD: '212',
+  IQD: '964',
+  LYD: '218',
+}
+// International digits without "+", or an empty string when the number cannot be dialled.
+export function dialNumber(value, currency = 'EGP') {
+  const text = digits(value).replace(/[^\d+]/g, '')
+  let number = text.replace(/\D/g, '')
+  if (text[0] !== '+') {
+    const code = dialCodes[currency] || '20'
+    if (number.slice(0, 2) === '00') number = number.slice(2)
+    else if (number[0] === '0') number = code + number.slice(1)
+    else if (code === '20' && /^1[0125]\d{8}$/.test(number)) number = code + number
+    else if (code !== '20' && number.length <= 9) number = code + number
+  }
+  return /^[1-9]\d{8,14}$/.test(number) ? number : ''
+}
 export const places = (c) => (['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD'].includes(c) ? 3 : 2)
 export function money(s, c = 'EGP') {
   const n = places(c),
@@ -576,6 +603,43 @@ export class Book {
       ...more,
     }
   }
+  // Open-ended weekly appointments always keep the coming weeks on the calendar.
+  // A slot that clashes with another booking is kept as a cancelled lesson, never dropped silently.
+  continueWeekly(keep = 14, ahead = 28) {
+    if (this.user.role !== 'مالك') return []
+    const now = this.day(),
+      latest = new Map(),
+      added = []
+    for (const x of this.all('lesson')) {
+      if (!x.series || !x.slot) continue
+      const last = latest.get(x.series)
+      if (!last || x.slot.date > last.slot.date) latest.set(x.series, x)
+    }
+    for (const last of latest.values()) {
+      const group = this.get('group', last.g)
+      if (!last.repeat || !group || group.archived || last.slot.date >= addDays(now, keep)) continue
+      const rows = [],
+        time = last.slot.time
+      for (let date = addDays(last.slot.date, 7); date <= addDays(now, ahead); date = addDays(date, 7)) {
+        if (date < now) continue
+        const next = this.lesson(last.g, date, time, {
+          series: last.series,
+          repeat: true,
+          slot: { date, time },
+        })
+        try {
+          rows.push(this.schedule(next, rows))
+        } catch (err) {
+          rows.push({ ...next, cancel: true, cancelReason: err.message, clash: true })
+        }
+      }
+      if (rows.length) {
+        const key = 'weekly-' + last.series + '-' + last.slot.date
+        if (this.commit('teach', rows, 'استكمال الجدول الأسبوعي', key)) added.push(...rows)
+      }
+    }
+    return added
+  }
   balance(s, g) {
     check(this.visible(s), 'طالب خارج النطاق')
     return totals(this.all('entry', 's', s).filter((x) => this.inScope(x) && (!g || x.g === g)))
@@ -664,7 +728,15 @@ export class Book {
       }
     }
   }
-  renew(id, automatic = false) {
+  usedUp(sub) {
+    return (
+      sub?.plan.plan === 'باقة' &&
+      !sub.transferredTo &&
+      !this.get('log', 'renew-' + sub.id) &&
+      this.remaining(sub) <= 0
+    )
+  }
+  renew(id, automatic = false, from = this.day()) {
     const sub = this.get('sub', id)
     this.require('finance', sub.g, sub.s)
     check(!sub.transferredTo, 'نُقلت حقوق الباقة إلى مجموعة أخرى')
@@ -697,7 +769,15 @@ export class Book {
       }
       return this.commit('finance', rows, 'تجديد الأسرة', 'family-' + sub.familyId)
     }
-    const start = addDays(sub.end, 1)
+    let start = addDays(sub.end, 1)
+    // A package that ran out early restarts right after its last counted lesson.
+    const early = !automatic && from <= sub.end && this.usedUp(sub)
+    if (early) {
+      const last = this.all('attendance', 's', sub.s)
+        .filter((x) => x.subscription === id && x.units)
+        .reduce((latest, x) => (x.date > latest ? x.date : latest), sub.start)
+      start = last < from ? from : addDays(last, 1)
+    }
     check(!automatic || (sub.auto && start <= this.day()), 'لم يحن الموعد')
     check(
       this.members(sub.g, start).some((m) => m.s === sub.s),
@@ -715,7 +795,7 @@ export class Book {
     const units = sub.plan.plan === 'باقة' ? sub.plan.count : 0
     const shared = { s: sub.s, g: sub.g }
     const rows = [
-      { ...sub, id: next, previous: id, start, end, due: start, freeze: null },
+      { ...sub, id: next, previous: id, start, end, due: start, freeze: null, plannedEnd: undefined },
       {
         ...shared,
         t: 'entry',
@@ -737,6 +817,7 @@ export class Book {
         label: 'ترحيل المتبقي',
         target: next,
       })
+    if (early) rows.push({ ...sub, end: addDays(start, -1), plannedEnd: sub.end })
     return this.commit('finance', rows, 'تجديد', 'renew-' + id)
   }
   remaining(sub) {
@@ -847,7 +928,22 @@ export class Book {
     }
     return [period(year.g, shift(-1), cutoff), period(year.dest, cutoff, shift(1))]
   }
-  mark(l, changes, cancel = false, reason = '') {
+  // The subscription that covers a date, or an expired one still inside its grace days.
+  subscription(s, g, date = this.day()) {
+    const subs = this.all('sub', 's', s).filter((x) => x.g === g)
+    return (
+      subs.find((x) => x.start <= date && x.end >= date) ||
+      subs.find(
+        (x) =>
+          x.end < date &&
+          x.grace &&
+          addDays(x.end, x.grace) >= date &&
+          !this.get('log', 'renew-' + x.id),
+      )
+    )
+  }
+  // Prepares and validates attendance rows without saving them.
+  marking(l, changes, cancel = false, reason = '') {
     const lesson = this.get('lesson', l),
       { g, date, terms: a } = lesson
     this.require('attend', g)
@@ -859,38 +955,33 @@ export class Book {
     check(new Set(changes.map((x) => x.s)).size === changes.length, 'الطالب مكرر في الحصة')
     const members = new Set(this.members(g, date).map((m) => m.s)),
       rows = []
-    for (let { s, state, out, makeup, trial } of changes) {
+    for (let { s, state, out, makeup, trial, free } of changes) {
       const id = l + '_' + s,
         old = this.get('attendance', id),
         student = this.get('student', s)
       makeup = makeup || old?.makeup
       trial = trial || old?.trial
+      free = !!(free ?? old?.free)
       check(student && (members.has(s) || makeup || trial || old), 'الطالب خارج المجموعة')
-      if (old?.state === state && !out && !cancel) continue
+      if (old?.state === state && free === !!old?.free && !out && !cancel) continue
       if (!cancel && (trial || makeup) && attending(state) && !attending(old?.state))
         this.checkGuest(s, lesson, makeup)
       const when = new Date().toISOString(),
         inside = attending(state),
         was = attending(old?.state)
-      const sub = old?.subscription
-        ? this.get('sub', old.subscription)
-        : this.all('sub', 's', s).find((x) => x.g === g && x.start <= date && x.end >= date) ||
-          this.all('sub', 's', s).find(
-            (x) =>
-              x.g === g &&
-              x.end < date &&
-              x.grace &&
-              addDays(x.end, x.grace) >= date &&
-              !this.get('log', 'renew-' + x.id),
-          )
-      const policy = old?.policy || sub?.plan || a
+      const pinned = old?.subscription ? this.get('sub', old.subscription) : null
+      // An uncharged mark follows the new package when the old one was renewed early.
+      const moved = pinned?.plannedEnd && pinned.end < date && !old.units && !old.fee
+      const sub = pinned && !moved ? pinned : this.subscription(s, g, date)
+      const policy = (moved ? null : old?.policy) || sub?.plan || a
       const account = this.unitAccount(sub)
       if (account && account.g !== g) {
         this.require('attend', account.g, s)
         check(!sub.transferredOn || date < sub.transferredOn || cancel, 'الحصص نُقلت للمجموعة الجديدة')
       }
-      const rate = old?.rate ?? quote(policy, student, date, lesson.duration)
-      let charge = !(policy.plan === 'شهري' && !sub) && !cancel && !trial && !!policy.bill?.includes(state)
+      const rate = (moved ? null : old?.rate) ?? quote(policy, student, date, lesson.duration)
+      let charge =
+        !(policy.plan === 'شهري' && !sub) && !cancel && !trial && !free && !!policy.bill?.includes(state)
       if (makeup) {
         let pass = this.get('pass', makeup)
         check(pass?.s === s && (cancel || !pass.booked || pass.booked === l), 'تعويض غير صالح')
@@ -963,6 +1054,7 @@ export class Book {
         units,
         fee,
         trial,
+        free: free || undefined,
         makeup,
         enter: inside ? (was ? old.enter : when) : null,
         exit: inside ? (out ? old.exit || when : old?.exit) : null,
@@ -981,6 +1073,10 @@ export class Book {
         rows.push({ ...pass, booked: '' })
       rows.push({ ...lesson, cancel: true, cancelReason: reason })
     }
+    return rows
+  }
+  mark(l, changes, cancel = false, reason = '') {
+    const rows = this.marking(l, changes, cancel, reason)
     if (rows.length) this.commit('attend', rows, cancel ? 'إلغاء وتسوية' : 'الحضور')
   }
   openCharges(s) {
@@ -1045,6 +1141,10 @@ export class Book {
         ref,
         item: item.item,
         box: item.box,
+      }
+      if (item.date) {
+        check(/^\d{4}-\d\d-\d\d$/.test(item.date) && item.date <= this.day(), 'راجع تاريخ الدفع')
+        r.date = item.date
       }
       if (item.appliedTo) {
         check(['سداد', 'محفظة'].includes(type) && !applied.has(item.appliedTo), 'توزيع غير صحيح')
@@ -1113,7 +1213,16 @@ export class Book {
         ...extra,
         ...orders,
         ...rows,
-        { t: 'receipt', id: key, number: this.all('receipt').length + 1, method, ref, label, items: rows },
+        {
+          t: 'receipt',
+          id: key,
+          number: this.all('receipt').length + 1,
+          method,
+          ref,
+          label,
+          items: rows,
+          date: rows[0].date,
+        },
       ],
       label,
       key,

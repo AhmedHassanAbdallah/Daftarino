@@ -550,6 +550,9 @@ public class MainActivity extends Activity {
                   || uri.startsWith("https://wa.me/")
                   || uri.startsWith("geo:"))
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)));
+              else if (uri.matches("tel:\\+?[0-9]{3,15}"))
+                // Opens the dialler with the number ready. The teacher places the call.
+                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse(uri)));
               else
                 startActivity(
                     Intent.createChooser(
