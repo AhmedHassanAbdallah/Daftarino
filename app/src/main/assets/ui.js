@@ -121,7 +121,8 @@ function remember(key, compute) {
 }
 const collator = new Intl.Collator('ar', { numeric: true, sensitivity: 'base' })
 const byName = (x, y) => collator.compare(x.name, y.name) || collator.compare(x.code || '', y.code || '')
-const shortDate = (d) => +d.slice(8, 10) + '/' + +d.slice(5, 7)
+const shortDate = (d) => +d.slice(8, 10) + '/' + +d.slice(5, 7),
+  longDate = (d) => (d ? shortDate(d) + '/' + d.slice(0, 4) : '')
 function dayLabel(d) {
   if (!d) return ''
   const gap = Math.round((Date.parse(d) - Date.parse(day())) / 86400000),
@@ -569,7 +570,15 @@ const tools = (items) =>
     .join('') +
   '</div>'
 const stat = (title, v, f) =>
-  '<button data-a="' + action(f) + '"><small>' + e(title) + '</small><b>' + e(v) + '</b></button>'
+  '<button data-a="' +
+  action(f) +
+  '"><small>' +
+  e(title) +
+  '</small><b' +
+  (String(v).length > 10 ? ' class="long"' : '') +
+  '>' +
+  e(v) +
+  '</b></button>'
 const table = (headers, rows) =>
   '<div style="overflow:auto"><table><thead><tr>' +
   headers.map((v) => '<th>' + e(v) + '</th>').join('') +
@@ -1159,16 +1168,18 @@ function demo() {
   }
   home()
 }
-const weekNames = () =>
-  english()
-    ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-    : ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
+const arabicDays = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'],
+  weekNames = () =>
+    english() ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] : arabicDays
 const weekday = (d) => new Date(d + 'T12:00:00Z').getUTCDay()
-function hourLabel(t) {
+function hourLabel(t, en = english()) {
   if (!t) return ''
   const h = +t.slice(0, 2)
-  return (h % 12 || 12) + t.slice(2) + ' ' + (english() ? (h < 12 ? 'AM' : 'PM') : h < 12 ? 'ص' : 'م')
+  return (h % 12 || 12) + t.slice(2) + ' ' + (en ? (h < 12 ? 'AM' : 'PM') : h < 12 ? 'ص' : 'م')
 }
+// Messages to families stay in Arabic whatever the language of the screens.
+const sayDay = (d) => arabicDays[weekday(d)] + ' ' + shortDate(d),
+  sayTime = (d, t) => sayDay(d) + ' الساعة ' + hourLabel(t, false)
 function weeklyPicker(old, preset = [], first = day()) {
   const order = [6, 0, 1, 2, 3, 4, 5],
     names = weekNames(),
@@ -1803,18 +1814,7 @@ function lessonSheet(l) {
       can('teach') && ['إلغاء الحصة', () => cancelLesson(l), 'calendar-off'],
       can('report') && [
         'رسالة لجروب الأهالي',
-        () =>
-          announce(
-            l.g,
-            'تذكير بحصة ' +
-              gname(l.g) +
-              ' ' +
-              fullDay(l.date) +
-              ' الساعة ' +
-              hourLabel(l.time) +
-              '.\n' +
-              cfg().name,
-          ),
+        () => announce(l.g, 'تذكير بحصة ' + gname(l.g) + ' ' + sayTime(l.date, l.time) + '.\n' + cfg().name),
         'message-circle',
       ],
       ['صفحة المجموعة', () => go(groupPage, l.g), 'users'],
@@ -2548,7 +2548,7 @@ function profile(id, k = 0) {
       all('log')
         .filter((x) => x.refs.some((r) => r.includes(id)))
         .reverse()
-        .map((r) => [r.label, r.at.slice(0, 10)]),
+        .map((r) => [r.label, longDate(r.at.slice(0, 10))]),
     )
   if (title === 'التعويضات') body = passes(id)
   if (title === 'المذكرات')
@@ -2859,9 +2859,9 @@ function subscribe(s, ms, then, from = day()) {
           ' • ' +
           fmt(quote(g, get('student', s), v.start)) +
           ' • ' +
-          v.start +
+          longDate(v.start) +
           ' — ' +
-          v.end,
+          longDate(v.end),
         () => {
           b.subscribe(s, v.g, v.start, v.end, v)
           return then?.()
@@ -3179,13 +3179,13 @@ function lessonText(l, a) {
   const states = a.map((s) => att(l.id, s.id)?.state || 0).filter(Boolean),
     next = nextLesson(l.g, l.id)
   return [
-    'حصة ' + gname(l.g) + ' • ' + fullDay(l.date),
+    'حصة ' + gname(l.g) + ' • ' + sayDay(l.date),
     l.topic && 'الدرس: ' + l.topic,
     ...all('hw', 'g', l.g)
       .filter((x) => x.l === l.id)
-      .map((x) => 'الواجب: ' + x.name + ' • التسليم ' + fullDay(x.due)),
+      .map((x) => 'الواجب: ' + x.name + ' • التسليم ' + sayDay(x.due)),
     states.length && 'الحضور: ' + states.filter(attending).length + ' من ' + states.length,
-    next && 'الحصة الجاية: ' + fullDay(next.date) + ' الساعة ' + hourLabel(next.time),
+    next && 'الحصة الجاية: ' + sayTime(next.date, next.time),
     cfg().name,
   ]
     .filter(Boolean)
@@ -3628,7 +3628,7 @@ function payment(id, g, l, stay = false) {
           'توزيع الدفعة على البنود',
           charges.map((r, i) => [
             'c' + i,
-            [r.date, gname(r.g), r.label, 'متبقي ' + fmt(r.left)].join(' • '),
+            [dayLabel(r.date), gname(r.g), r.label, 'متبقي ' + fmt(r.left)].join(' • '),
             'cash',
           ]),
           (amounts) => {
@@ -4086,7 +4086,12 @@ function filtered(f) {
   return (
     '<h2>نتيجة التقرير</h2>' +
     hint(
-      [f.from && 'من ' + f.from, f.to && 'إلى ' + f.to, f.g && gname(f.g), f.s && sname(f.s)]
+      [
+        f.from && 'من ' + dayLabel(f.from),
+        f.to && 'إلى ' + dayLabel(f.to),
+        f.g && gname(f.g),
+        f.s && sname(f.s),
+      ]
         .filter(Boolean)
         .join(' • '),
     ) +
@@ -4193,7 +4198,7 @@ function receipt(id) {
     '<p>' +
       e(
         (r.date && r.date !== r.at.slice(0, 10)
-          ? r.date
+          ? longDate(r.date)
           : new Date(r.at).toLocaleString(english() ? 'en-GB' : 'ar-EG', { timeZone: cfg().tz })) +
           ' • ' +
           r.method +
@@ -4577,13 +4582,9 @@ function schedule(g, old, d = day()) {
         'ميعاد حصة ' +
           gname(l.g) +
           ' اتغيّر من ' +
-          fullDay(old.date) +
-          ' الساعة ' +
-          hourLabel(old.time) +
+          sayTime(old.date, old.time) +
           ' إلى ' +
-          fullDay(l.date) +
-          ' الساعة ' +
-          hourLabel(l.time) +
+          sayTime(l.date, l.time) +
           (whole ? '، وده الميعاد الثابت من هنا ورايح.' : '.') +
           '\n' +
           cfg().name,
@@ -4624,17 +4625,7 @@ function cancelLesson(l) {
       if (stack.slice(-1)[0]?.page === session) stack.pop()
       if (!v.tell) return
       refresh()
-      announce(
-        l.g,
-        'نعتذر، حصة ' +
-          gname(l.g) +
-          ' ' +
-          fullDay(l.date) +
-          ' الساعة ' +
-          hourLabel(l.time) +
-          ' اتلغت.\n' +
-          cfg().name,
-      )
+      announce(l.g, 'نعتذر، حصة ' + gname(l.g) + ' ' + sayTime(l.date, l.time) + ' اتلغت.\n' + cfg().name)
     },
     'تأكيد الإلغاء',
     '<p>' +
@@ -4708,9 +4699,7 @@ function holiday() {
           dropLessons(rows, v.reason)
           const text =
             v.reason +
-            (v.to === v.from
-              ? ' يوم ' + fullDay(v.from)
-              : ' من ' + fullDay(v.from) + ' لحد ' + fullDay(v.to)) +
+            (v.to === v.from ? ' يوم ' + sayDay(v.from) : ' من ' + sayDay(v.from) + ' لحد ' + sayDay(v.to)) +
             '، ومفيش حصص في الفترة دي.\n' +
             cfg().name
           toast('اتلغت ' + many(rows.length, 'حصة'))
@@ -4730,7 +4719,7 @@ function shareWeek(days, g) {
     .map((d) => {
       const list = rows.filter((l) => l.date === d)
       return list.length
-        ? fullDay(d) + '\n' + list.map((l) => '• ' + hourLabel(l.time) + ' ' + gname(l.g)).join('\n')
+        ? sayDay(d) + '\n' + list.map((l) => '• ' + hourLabel(l.time, false) + ' ' + gname(l.g)).join('\n')
         : ''
     })
     .filter(Boolean)
@@ -5006,7 +4995,7 @@ function passes(s) {
       .map((p) =>
         tile(
           gname(p.g),
-          'متبقي ' + (p.max - p.uses.length) + ' • ' + p.until,
+          'متبقي ' + (p.max - p.uses.length) + ' • لحد ' + dayLabel(p.until),
           () => {
             b.require('attend', p.g)
             let origin = get('lesson', p.origin)
@@ -5030,7 +5019,10 @@ function passes(s) {
                   'الحصة',
                   [
                     ['', 'إلغاء الحجز'],
-                    ...eligible.map((x) => [x.id, gname(x.g) + ' ' + x.date + ' ' + x.time]),
+                    ...eligible.map((x) => [
+                      x.id,
+                      gname(x.g) + ' • ' + dayLabel(x.date) + ' ' + hourLabel(x.time),
+                    ]),
                   ],
                 ],
               ],
@@ -5219,7 +5211,7 @@ function installments() {
             '<p>يُضاف كل قسط للرسوم في موعده عند فتح الحساب. لا تكرر رسومًا مسجلة بالفعل.</p>' +
               table(
                 ['تاريخ الاستحقاق', 'القيمة'],
-                a.map((x) => [x.date, fmt(x.amount)]),
+                a.map((x) => [longDate(x.date), fmt(x.amount)]),
               ),
           )
         },
@@ -5231,7 +5223,7 @@ function installments() {
         let posted = get('entry', x.id)
         return tile(
           sname(x.s) + ' • ' + x.label,
-          x.date + ' • ' + fmt(x.amount),
+          dayLabel(x.date) + ' • ' + fmt(x.amount),
           () =>
             posted
               ? go(entries, [posted], x.label)
@@ -5549,7 +5541,7 @@ function forecast() {
     '<h2>توقعات ٣٠ يومًا</h2><small>بفرض تجديد كل اشتراك وتأكيد الحجوزات المؤقتة بسعر المجموعة.</small>' +
     table(
       ['الاسم', 'الموعد', 'التقدير'],
-      a.map(([n, d, v]) => [n, d, fmt(v)]),
+      a.map(([n, d, v]) => [n, dayLabel(d), fmt(v)]),
     ) +
     '<h3>' +
     fmt(a.reduce((v, x) => v + x[2], 0)) +
@@ -7200,7 +7192,11 @@ function academic(s, section, from, to) {
             '</b>' +
             badge(hwStatus[r.status]) +
             '</div><small>' +
-            e([r.h.due, r.score != null && r.score + ' / ' + r.h.max, r.note].filter(Boolean).join(' • ')) +
+            e(
+              [longDate(r.h.due), r.score != null && r.score + ' / ' + r.h.max, r.note]
+                .filter(Boolean)
+                .join(' • '),
+            ) +
             '</small>' +
             (r.h.file ? btn('المرفق', () => saveAttachment(r.h.file), 'download') : '') +
             '</section>',
@@ -7216,7 +7212,7 @@ function academic(s, section, from, to) {
             .reverse()
             .map((r) => [
               get('exam', r.exam).name,
-              r.date,
+              longDate(r.date),
               r.status === 'مرصود' ? r.total + ' / ' + r.max : r.status,
             ]),
         )
@@ -7247,7 +7243,7 @@ function academic(s, section, from, to) {
           .map(
             (r, i) =>
               '<small>' +
-              e(get('exam', r.exam).name + ' • ' + r.date + ' • ' + r.total + '/' + r.max) +
+              e(get('exam', r.exam).name + ' • ' + longDate(r.date) + ' • ' + r.total + '/' + r.max) +
               '</small>' +
               meter(x.ratios[i]),
           )
@@ -7525,7 +7521,7 @@ function studentPaper(s, v) {
   return paper(
     'تقرير الطالب • ' + sname(s),
     '<p>' +
-      e(v.from + ' – ' + v.to) +
+      e(longDate(v.from) + ' – ' + longDate(v.to)) +
       '</p>' +
       academic(s, 'الأداء', v.from, v.to) +
       '<h3>خطة المتابعة</h3><p>' +
@@ -7554,7 +7550,7 @@ function batchReports(g) {
       let list = members(g).map((s) => {
         let a = stats(s.id, v.from, v.to)
         let lines = [
-          { text: v.from + ' – ' + v.to },
+          { text: longDate(v.from) + ' – ' + longDate(v.to) },
           {
             text: 'الحضور ' + a.present + ' من ' + a.a.length + ' • متأخر ' + a.late + ' • مشاركة ' + a.part,
             percent: Math.round((100 * a.present) / (a.a.length || 1)),
@@ -7807,7 +7803,9 @@ const templates = {
   مراجعة: 'السلام عليكم، نذكركم بموعد مراجعة {الطالب}.\n{المدرس}',
   حجز: 'السلام عليكم، نرجو تأكيد حجز {الطالب}.\n{المدرس}',
 }
+const plain = (text) => text.replace(/\u00a0/g, ' ')
 function send(text, uri = '') {
+  text = plain(text)
   if (device) return device.send(text, uri)
   if (uri) return window.open(uri, '_blank', 'noopener,noreferrer')
   if (navigator.share) return navigator.share({ text })
@@ -7885,7 +7883,7 @@ function toWhatsApp(phone, text) {
   const number = dialNumber(phone, cfg().currency)
   check(number, 'راجع رقم الهاتف')
   b.commit('report', [], 'فتح مسودة واتساب')
-  return send(text, 'https://wa.me/' + number + '?text=' + encodeURIComponent(text))
+  return send(text, 'https://wa.me/' + number + '?text=' + encodeURIComponent(plain(text)))
 }
 function dial(phone) {
   const number = dialNumber(phone, cfg().currency)
@@ -8099,7 +8097,11 @@ function assistant() {
               if (debt ? value <= 0 : absent ? value <= limit : !value) return ''
               return tile(
                 s.name,
-                debt ? fmt(value) : absent ? a.map((r) => r.date).join(' • ') : value + ' نقطة مئوية',
+                debt
+                  ? fmt(value)
+                  : absent
+                    ? a.map((r) => shortDate(r.date)).join(' • ')
+                    : value + ' نقطة مئوية',
                 () => go(profile, s.id, debt ? 5 : absent ? 1 : 4),
                 'search',
               )
@@ -8396,7 +8398,7 @@ function years() {
       .map((x) =>
         tile(
           gname(x.g) + ' ← ' + gname(x.dest),
-          x.date + ' • استمر ' + x.selected.length + ' من ' + x.previous.length,
+          longDate(x.date) + ' • استمر ' + x.selected.length + ' من ' + x.previous.length,
           () =>
             go(() => {
               const [a, z] = b.compareYears(x)
@@ -8406,8 +8408,8 @@ function years() {
                 table(
                   ['المؤشر', gname(x.g), gname(x.dest)],
                   [
-                    ['من', a.start, z.start],
-                    ['إلى', a.end, z.end],
+                    ['من', longDate(a.start), longDate(z.start)],
+                    ['إلى', longDate(a.end), longDate(z.end)],
                     ['نسبة الحضور المسجّل', ratio(a), ratio(z)],
                     ['مرات الحضور', a.present, z.present],
                     ['درجات منشورة', a.exams, z.exams],
@@ -8620,7 +8622,7 @@ function quickWhats(s, g, l) {
       state = l && att(l.id, s.id)?.state
     const text = [
       'السلام عليكم، متابعة ' + s.name + ' • ' + gname(g),
-      l ? 'حصة ' + fullDay(l.date) + (state ? ': ' + statuses[state] : '') : '',
+      l ? 'حصة ' + sayDay(l.date) + (state ? ': ' + statuses[state] : '') : '',
       l?.topic ? 'الدرس: ' + l.topic : '',
       a.length ? 'حضور الشهر حتى الآن ' + a.filter((x) => attending(x.state)).length + ' من ' + a.length : '',
       score && quickValue(score) ? 'نقاط الحصة ' + quickValue(score) : '',
@@ -8888,7 +8890,7 @@ function pdfShelf(grade = '') {
                 '><strong>' +
                 e(x.name) +
                 '</strong><small>' +
-                e(x.date + ' • ' + gname(x.g)) +
+                e(dayLabel(x.date) + ' • ' + gname(x.g)) +
                 '</small>' +
                 wrap(
                   btn('فتح', () => show(false), 'file-text'),

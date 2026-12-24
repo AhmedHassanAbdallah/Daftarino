@@ -304,7 +304,13 @@ section .tile:last-child {
   font-size: 1.24rem;
 }
 .three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+}
+.three > button {
+  padding: 14px 4px;
+}
+.three small {
+  font-size: 0.86rem;
 }
 .tabs {
   overflow: auto;
@@ -1668,7 +1674,10 @@ section.hint {
   background: var(--line);
 }
 .three b {
-  font-size: 1.05rem;
+  font-size: 1rem;
+}
+.three .long {
+  font-size: 0.82rem;
 }
 .owed {
   margin: 10px 0;
