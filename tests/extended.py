@@ -11,8 +11,8 @@ with sync_playwright() as pp:
   p.get_by_text(text,exact=True).first.click()
  def save():
   p.locator('dialog button.primary').last.click()
-  if p.locator('dialog[open] .error').count():
-   assert not p.inner_text('dialog[open] .error'),p.inner_text('dialog[open] .error')
+  error=p.evaluate("(document.querySelector('dialog[open] .error')||{}).innerText||''")
+  assert not error,error
  def setv(key,v):
   p.fill('dialog [name="'+key+'"]',str(v))
  def select(key,value):
@@ -24,12 +24,12 @@ with sync_playwright() as pp:
  click('جرّب ببيانات تدريبية')
  click('المجموعات');click('تالتة إعدادي • السبت والثلاثاء')
  click('تقارير');click('رسائل للأسر');save()
- click('نور أحمد علي • 1001');save()
+ click('نور أحمد علي • 1001')
  assert 'نور أحمد علي' in p.input_value('dialog textarea')
  assert 'عمر أحمد علي' not in p.inner_text('dialog')
  assert '01000000001' in p.inner_text('dialog')
  back()
- click('عمر أحمد علي • 1002');save()
+ click('عمر أحمد علي • 1002')
  assert 'عمر أحمد علي' in p.input_value('dialog textarea')
  assert 'نور أحمد علي' not in p.inner_text('dialog')
  back()
@@ -44,16 +44,16 @@ with sync_playwright() as pp:
  assert len(data)==2 and data[0]['end']==day and data[1]['start']==later
  assert not errors,errors
  print('Individual previews for siblings, no external share, temporary pause and scheduled return passed')
- click('المزيد');click('إدارة الدفتر');click('المذكرات');click('صنف جديد');setv('name','الهندسة');setv('initial',20);setv('price',30);setv('cost',10);save()
- click('تسليم أو حجز');select('act','تسليم آجل');save();save()
- click('الحسابات');click('تحصيل');setv('value',30);p.check('dialog [name=allocate]');save()
+ click('المزيد');click('المذكرات');click('صنف جديد');setv('name','الهندسة');setv('initial',20);setv('price',30);setv('cost',10);save()
+ click('تسليم أو حجز');select('s','نور أحمد علي • 1001');select('act','تسليم آجل');save();save()
+ click('الحسابات');click('تحصيل');select('s','نور أحمد علي • 1001');setv('value',30);p.locator('dialog summary').click();p.check('dialog [name=allocate]');save()
  setv('c0',30);save();save()
  assert rows('order')[0]['status']=='مكتمل'
  assert 'الهندسة' in p.inner_text('article')
  print('Settling a deferred item from the main payment screen updated inventory and its receipt')
  click('المجموعات');click('مجموعة جديدة')
  setv('name','دفعة جديدة');select('plan','باقة');setv('price',350);save()
- click('المزيد');click('إدارة الدفتر');click('نهاية العام');click('إعداد ترحيل')
+ click('المزيد');click('نهاية العام');click('نقل طلاب لسنة جديدة')
  select('g','تالتة إعدادي • السبت والثلاثاء');p.select_option('dialog [name=dest]',next(r['id'] for r in rows('group') if r['name']=='دفعة جديدة'))
  setv('grade','الأول الثانوي');setv('date',(dt.date.fromisoformat(day)+dt.timedelta(days=1)).isoformat());save()
  assert p.is_checked('dialog [name=packages]')
@@ -74,9 +74,9 @@ with sync_playwright() as pp:
  click('جرّب ببيانات تدريبية')
  click('ابدأ الحصة'); click('حاضر')
  assert sum(e.get('units',0) for e in rows('entry'))==47
- back();click('المزيد');click('المواعيد والحجوزات');click('الجدول');click('تعديل أو إلغاء')
- p.check('dialog [name=cancel]');save()
+ click('أدوات');click('إلغاء الحصة')
  assert 'ستُعكس الخصومات لعدد 1' in p.inner_text('dialog')
+ assert sum(e.get('units',0) for e in rows('entry'))==47
  setv('reason','تعطل القاعة');save()
  assert sum(e.get('units',0) for e in rows('entry'))==48
  assert rows('lesson')[0]['cancelReason']=='تعطل القاعة'

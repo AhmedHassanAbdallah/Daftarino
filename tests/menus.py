@@ -37,6 +37,7 @@ with sync_playwright() as pw:
  p.locator('#quickSettings button:visible').click()
  assert 'المستخدمون' in p.inner_text('main')
  click('المزيد');p.fill('#toolSearch','امتحان')
- assert p.locator('.toolGroup[open]').count()==1
+ shown=p.locator('.toolGroup button:visible').all_inner_texts()
+ assert 'الامتحانات' in shown and 'المذكرات' not in shown and p.locator('.toolGroup:visible').count()==1,shown
  assert not errors,errors
  print('PASS isolated settings saves, shortcuts, search and menus')

@@ -22,7 +22,10 @@ with sync_playwright() as pw:
   p.set_viewport_size({'width':w,'height':830})
   assert p.evaluate("document.body.scrollWidth<=innerWidth && document.querySelector('header').offsetHeight<100")
  snap('today')
- p.locator('header button').last.click()
+ p.get_by_text('المزيد',exact=True).click()
+ p.get_by_label('الوضع الليلي').click()
+ assert p.evaluate("JSON.parse(localStorage.main).filter(r=>r.t==='settings').pop().mode")=='dark'
+ p.get_by_text('اليوم',exact=True).first.click()
  p.get_by_text('ابدأ الحصة',exact=True).first.click()
  p.get_by_text('حاضر',exact=True).first.click()
  p.get_by_text('غائب',exact=True).nth(1).click()

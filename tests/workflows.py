@@ -11,8 +11,8 @@ with sync_playwright() as pp:
   p.get_by_text(text,exact=True).first.click()
  def save():
   p.locator('dialog button.primary').last.click()
-  if p.locator('dialog[open] .error').count():
-   assert not p.inner_text('dialog[open] .error'),p.inner_text('dialog[open] .error')
+  error=p.evaluate("(document.querySelector('dialog[open] .error')||{}).innerText||''")
+  assert not error,error
  def setv(key,v):
   p.fill('dialog [name="'+key+'"]',str(v))
  def select(key,value):
@@ -25,7 +25,8 @@ with sync_playwright() as pp:
   click('جرّب ببيانات تدريبية')
   click('ابدأ الحصة')
   p.fill('#q','٠٠٠١');assert p.locator('#results section').count()==2
-  p.fill('#q','');click('حاضر')
+  # Names are listed alphabetically, so the row is found by its student.
+  p.fill('#q','');p.locator('.roll',has_text='نور أحمد علي').get_by_text('حاضر',exact=True).click()
   p.locator('[aria-label="خيارات نور أحمد علي"]').click()
   click('انصراف')
   assert rows('attendance')[0]['exit']
@@ -37,12 +38,12 @@ with sync_playwright() as pp:
   assert len([x for x in rows('attendance') if x['state']==1])==2
   back();click('أدوات');click('الدرس والواجب');click('واجب جديد');setv('name','صفحة ١٢');save();click('صفحة ١٢');click('تحديث الجميع');save()
   assert len(rows('task'))==6
-  click('المزيد');click('إدارة الدفتر');click('المذكرات');click('صنف جديد');setv('name','الجبر');setv('initial',20);setv('price',30);setv('cost',10);save()
-  click('تسليم أو حجز');select('act','تسليم آجل');save();save()
+  click('المزيد');click('المذكرات');click('صنف جديد');setv('name','الجبر');setv('initial',20);setv('price',30);setv('cost',10);save()
+  click('تسليم أو حجز');select('s','نور أحمد علي • 1001');select('act','تسليم آجل');save();save()
   assert rows('order')[0]['status']=='استلم ولم يدفع'
   click('نور أحمد علي');select('act','دفع');save();save()
   assert rows('order')[0]['status']=='مكتمل'
-  click('المزيد');click('المواعيد والحجوزات');click('الحجوزات');click('استفسار جديد');setv('name','هدى');save()
+  click('المزيد');click('الحجوزات');click('استفسار جديد');setv('name','هدى');save()
   click('هدى');setv('deposit',50);save();back();click('هدى');click('تأكيد وتسجيل');save()
   assert len(rows('student'))==7
   click('الحسابات');click('مصروف');setv('expense','١٠٠');save();save()

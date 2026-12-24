@@ -24,7 +24,7 @@ with sync_playwright() as pp:
   p.wait_for_selector("dialog h2:text('مطابقة الأعمدة')")
   save()
  upload()
- p.wait_for_selector('dialog button:text("إضافة 2 طالب")')
+ p.wait_for_selector('dialog button:text("إضافة طالبين")')
  save()
  upload()
  p.wait_for_selector('dialog button:text("إضافة 0 طالب")')

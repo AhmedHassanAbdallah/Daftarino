@@ -16,8 +16,8 @@ with sync_playwright() as pp:
   p.locator('dialog [name='+k+']').fill(v)
  def save():
   p.locator('dialog button.primary').last.click()
-  if p.locator('dialog[open] .error').count():
-   assert not p.inner_text('dialog[open] .error'),p.inner_text('dialog[open] .error')
+  error=p.evaluate("(document.querySelector('dialog[open] .error')||{}).innerText||''")
+  assert not error,error
  def pdf(name):
   p.wait_for_selector('article')
   p.evaluate("document.fonts.ready")
@@ -40,15 +40,15 @@ with sync_playwright() as pp:
   p.wait_for_selector('nav')
   p.evaluate("document.fonts.ready")
   p.screenshot(path='/tmp/home.png')
-  click('الحسابات');click('إيصال 1');pdf('receipt')
+  click('الحسابات');p.locator('main .tile',has_text='إيصال 1 •').click();pdf('receipt')
   click('الطلاب');click('نور أحمد علي');click('كارنيه');p.check('dialog [name=token]');save();pdf('card');back()
   click('تقرير');save();pdf('report');back()
-  click('المزيد');click('الدروس والتقييم');click('بنك الأسئلة')
+  click('المزيد');click('بنك الأسئلة')
   for i in range(3):
    click('سؤال جديد');setv('name',f'احسب مساحة مربع طول ضلعه {i+2} سم.')
    setv('choices','٤\n٩\n١٦\n٢٥');setv('key',str(i+1));setv('lesson','المساحة');save()
-  click('المزيد');click('الدروس والتقييم');click('الامتحانات');click('امتحان جديد')
-  setv('name','مراجعة الهندسة');setv('count','3');save();save()
+  click('المزيد');click('الامتحانات');click('امتحان جديد')
+  setv('name','مراجعة الهندسة');p.locator('dialog summary').first.click();setv('count','3');save();save()
   click('الأسئلة');pdf('exam');back();click('المفتاح');pdf('key');back()
   click('ورقة تظليل');pdf('omr');back()
   result=p.evaluate("""async()=>{
@@ -66,8 +66,8 @@ with sync_playwright() as pp:
   }""")
   print("OMR",result)
   assert result==[1,'متعددة','فارغة',True,True]
-  click('إدخال جماعي');setv('s0','3');setv('s1','2');save();click('اعتماد');save()
-  click('الطلاب');click('نور أحمد علي');click('تقرير');setv('plan','التدريب على حساب المساحات وحل ورقة المراجعة.');save();pdf('report')
+  click('رصد الدرجات');setv('s0','3');setv('s1','2');save();click('اعتماد');save()
+  p.locator('nav button',has_text='الطلاب').click();click('نور أحمد علي');click('تقرير');setv('plan','التدريب على حساب المساحات وحل ورقة المراجعة.');save();pdf('report')
   click('الطلاب')
   with p.expect_download() as d:
    click('استيراد');click('قالب Excel')

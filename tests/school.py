@@ -46,6 +46,7 @@ with sync_playwright() as pw:
  click('مجموعة جديدة')
  p.fill('[name=name]',base['name'])
  assert p.input_value('[name=semester]')=='second'
+ p.fill('[name=price]','200')
  save()
  p.evaluate('backApp()')
  click('الكل')

@@ -11,8 +11,8 @@ with sync_playwright() as pp:
   p.get_by_text(text,exact=True).first.click()
  def save():
   p.locator('dialog button.primary').last.click()
-  if p.locator('dialog[open] .error').count():
-   assert not p.inner_text('dialog[open] .error'),p.inner_text('dialog[open] .error')
+  error=p.evaluate("(document.querySelector('dialog[open] .error')||{}).innerText||''")
+  assert not error,error
  def setv(key,v):
   p.fill('dialog [name="'+key+'"]',str(v))
  def select(key,value):
@@ -45,7 +45,7 @@ with sync_playwright() as pp:
  dow=p.evaluate("new Date(document.querySelector('[name=first]').value+'T12:00:00Z').getUTCDay()")
  p.locator(f'[data-weekday="{dow}"]').click()
  p.locator('[data-row] input').fill('10:00')
- click('المواعيد والسعة وإعدادات الحساب')
+ click('إعدادات إضافية')
  setv('teacher','مدرس آخر');save()
  assert len(rows('lesson'))==5
  click('طالب جديد');setv('name','منى محمود');setv('studentPhone','01112345678');save()
@@ -57,14 +57,14 @@ with sync_playwright() as pp:
  p.wait_for_timeout(2700);p.screenshot(path='/tmp/pay.png')
  click('تسجيل الدفع');save();save()
  assert 'باقي 0' in p.inner_text('body')
- click('المزيد');click('الدروس والتقييم');click('أرشيف الامتحانات');click('إضافة PDF')
+ click('المزيد');click('أرشيف الامتحانات');click('إضافة PDF')
  p.set_input_files('dialog input[type=file]','samples/exam.pdf');save()
  p.wait_for_selector('dialog[open]',state='hidden')
  assert len(rows('pdf'))==1
- p.reload();click('جرّب ببيانات تدريبية');click('المزيد');click('الدروس والتقييم');click('أرشيف الامتحانات')
+ p.reload();click('جرّب ببيانات تدريبية');click('المزيد');click('أرشيف الامتحانات')
  with p.expect_download() as download:click('حفظ')
  assert download.value.path().read_bytes()==open('samples/exam.pdf','rb').read()
- click('المزيد');click('الدروس والتقييم');click('الامتحانات');click('امتحان جديد');setv('name','جبر');setv('time','17:30');save();save()
+ click('المزيد');click('الامتحانات');click('امتحان جديد');setv('name','جبر');setv('time','17:30');save();save()
  click('اليوم')
  assert 'امتحان • جبر' in p.inner_text('body') and '5:30 م' in p.inner_text('body')
  assert not errors,errors
