@@ -115,7 +115,7 @@ public final class Smoke extends Instrumentation {
     java.io.File file = new java.io.File(getTargetContext().getFilesDir(), "test-fixture.lbk");
     String helpers =
         """
-window.step=t=>[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===t).click();
+window.step=t=>[...document.querySelectorAll('button')].find(b=>b.innerText.trim().split('\\n')[0].trim()===t).click();
 window.fill=(k,v)=>document.querySelector('dialog[open] [name="'+k+'"]').value=v;
 window.submitForm=()=>document.querySelector('dialog[open] form button.primary').click();
 """;
