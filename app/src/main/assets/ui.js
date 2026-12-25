@@ -8947,6 +8947,8 @@ function developer() {
 }
 localize()
 boot()
+// The answer sheet and the thermal receipt are drawn at once, so the font of paper is fetched before they are asked for.
+setTimeout(() => document.fonts.load('700 16px Cairo', 'أبجد').catch(() => {}), 1000)
 
 function quickWhats(s, g, l) {
   if (!can('report', g, s.id) || self()) return ''
