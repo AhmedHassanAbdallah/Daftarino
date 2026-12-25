@@ -13,7 +13,7 @@ public final class Smoke extends Instrumentation {
    * true. Each family has one file with the right number of sheets. They are kept for a person to
    * look at.
    */
-  private void reports(android.content.Context ctx) throws Exception {
+  private void reports() throws Exception {
     java.nio.charset.Charset utf8 = java.nio.charset.StandardCharsets.UTF_8;
     java.io.ByteArrayOutputStream text = new java.io.ByteArrayOutputStream();
     try (java.io.InputStream input = getContext().getAssets().open("reports.json")) {
@@ -23,29 +23,110 @@ public final class Smoke extends Instrumentation {
     for (String language : new String[] {"ar", "en"}) {
       String name = "reports-" + language + ".zip";
       java.io.File zip = new java.io.File(getTargetContext().getFilesDir(), name);
-      new Reports(ctx, all.getJSONObject(language)).archive(new java.io.FileOutputStream(zip));
+      new Reports(getTargetContext(), all.getJSONObject(language))
+          .archive(new java.io.FileOutputStream(zip));
       org.json.JSONArray students = all.getJSONObject(language).getJSONArray("students");
-      try (java.util.zip.ZipInputStream input =
-          new java.util.zip.ZipInputStream(new java.io.FileInputStream(zip))) {
-        for (int i = 0; i < students.length(); i++) {
-          String code = students.getJSONObject(i).getString("code");
-          if (!input.getNextEntry().getName().equals("student-" + code + ".pdf"))
-            throw new AssertionError("separation");
-          java.io.File one = new java.io.File(ctx.getCacheDir(), "one.pdf");
-          try (java.io.OutputStream output = new java.io.FileOutputStream(one)) {
-            copy(input, output);
-          }
-          try (android.graphics.pdf.PdfRenderer pdf =
-              new android.graphics.pdf.PdfRenderer(
-                  android.os.ParcelFileDescriptor.open(
-                      one, android.os.ParcelFileDescriptor.MODE_READ_ONLY))) {
-            int sheets = code.equals("1002") ? 3 : 1;
-            if (pdf.getPageCount() != sheets)
-              throw new AssertionError(code + " has " + pdf.getPageCount() + " sheets");
-          }
-        }
-        if (input.getNextEntry() != null) throw new AssertionError("extra report");
+      java.util.Map<String, Integer> hope = new java.util.TreeMap<>();
+      for (int i = 0; i < students.length(); i++) {
+        String code = students.getJSONObject(i).getString("code");
+        hope.put("student-" + code + ".pdf", code.equals("1002") ? 3 : 1);
       }
+      if (!families(zip).equals(hope)) throw new AssertionError(families(zip) + ", not " + hope);
+    }
+  }
+
+  /** The files in an archive of reports and the number of sheets in each. None is without words. */
+  private java.util.Map<String, Integer> families(java.io.File zip) throws Exception {
+    java.util.Map<String, Integer> found = new java.util.TreeMap<>();
+    java.io.File one = new java.io.File(getTargetContext().getCacheDir(), "one.pdf");
+    try (java.util.zip.ZipInputStream input =
+        new java.util.zip.ZipInputStream(new java.io.FileInputStream(zip))) {
+      for (java.util.zip.ZipEntry entry; (entry = input.getNextEntry()) != null; ) {
+        try (java.io.OutputStream output = new java.io.FileOutputStream(one)) {
+          copy(input, output);
+        }
+        try (android.os.ParcelFileDescriptor open =
+                android.os.ParcelFileDescriptor.open(
+                    one, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+            android.graphics.pdf.PdfRenderer sheets = new android.graphics.pdf.PdfRenderer(open)) {
+          if (!words(sheet(sheets, 0, 3))) throw new AssertionError(entry + " has no words");
+          found.put(entry.getName(), sheets.getPageCount());
+        }
+      }
+    }
+    return found;
+  }
+
+  /**
+   * The button for these files, from the first press to the file on the phone: Android asks where
+   * to keep it, and every student of the group has a file in it.
+   */
+  private void saved() throws Exception {
+    java.util.Set<String> hope = new java.util.TreeSet<>(), found = new java.util.TreeSet<>();
+    String codes =
+        js("[...document.querySelectorAll('main .tile')].map(n=>n.innerText.match(/\\d+/)).join()");
+    for (String code : codes.replace("\"", "").split(",")) hope.add("student-" + code + ".pdf");
+    js("tap('تقارير PDF منفصلة')");
+    js("document.querySelector('dialog[open] form button.primary').click()");
+    for (int i = 0; !press("documentsui", "Save"); i++) {
+      if (i == 120) throw new AssertionError("no window to keep the reports: " + front(""));
+      Thread.sleep(500);
+    }
+    java.io.File zip = new java.io.File(getTargetContext().getFilesDir(), "reports-app.zip");
+    for (int i = 0; !found.equals(hope); i++) {
+      if (i == 60) throw new AssertionError("reports of " + found + ", not " + hope);
+      Thread.sleep(1000);
+      try (java.io.OutputStream output = new java.io.FileOutputStream(zip)) {
+        String place = new String(shell("find /sdcard/ -name reports.zip")).trim();
+        if (!place.isEmpty()) output.write(shell("cat " + place));
+      }
+      try {
+        found = families(zip).keySet();
+      } catch (java.io.IOException unfinished) {
+        // The app is still writing.
+      }
+    }
+    for (int i = 0; front("app.lessonbook.tutor").isEmpty(); i++) {
+      if (i == 60) throw new AssertionError("the app does not come back");
+      Thread.sleep(500);
+    }
+  }
+
+  /** Presses a button of the window in front, if it belongs to the app that is meant. */
+  private boolean press(String app, String text) {
+    android.view.accessibility.AccessibilityNodeInfo root =
+        getUiAutomation().getRootInActiveWindow();
+    if (root == null || !String.valueOf(root.getPackageName()).endsWith(app)) return false;
+    for (android.view.accessibility.AccessibilityNodeInfo node :
+        root.findAccessibilityNodeInfosByText(text))
+      if (node.isClickable() && node.isEnabled())
+        return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+    return false;
+  }
+
+  private byte[] shell(String command) throws java.io.IOException {
+    java.io.ByteArrayOutputStream answer = new java.io.ByteArrayOutputStream();
+    try (java.io.InputStream input =
+        new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            getUiAutomation().executeShellCommand(command))) {
+      copy(input, answer);
+    }
+    return answer.toByteArray();
+  }
+
+  /** One sheet of a printed file as a picture, so many halves of a dot for each point. */
+  private static android.graphics.Bitmap sheet(
+      android.graphics.pdf.PdfRenderer sheets, int number, int size) {
+    try (android.graphics.pdf.PdfRenderer.Page sheet = sheets.openPage(number)) {
+      android.graphics.Bitmap picture =
+          android.graphics.Bitmap.createBitmap(
+              sheet.getWidth() * size / 2,
+              sheet.getHeight() * size / 2,
+              android.graphics.Bitmap.Config.ARGB_8888);
+      picture.eraseColor(android.graphics.Color.WHITE);
+      sheet.render(
+          picture, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
+      return picture;
     }
   }
 
@@ -114,11 +195,10 @@ public final class Smoke extends Instrumentation {
     try (Vault vault = new Vault(ctx)) {
       if (!vault.read("main").contains("\"2\"")) throw new AssertionError("reopen");
     }
-    reports(ctx);
     android.util.Log.i(
         "LessonTest",
-        "PASS Android separate reports, populated migration, Keystore, encrypted SQLite rollback,"
-            + " restore and reopen");
+        "PASS Android populated migration, Keystore, encrypted SQLite rollback, restore and"
+            + " reopen");
   }
 
   /** What the window in front says, one text on each line. Empty while another app is in front. */
@@ -271,27 +351,18 @@ public final class Smoke extends Instrumentation {
         android.graphics.pdf.PdfRenderer sheets = new android.graphics.pdf.PdfRenderer(open)) {
       // The codes on the cards are thin, so their picture is large enough for a reader of codes.
       int size = name.equals("cards") ? 6 : 3;
-      for (int i = 0; i < Math.min(2, sheets.getPageCount()); i++)
-        try (android.graphics.pdf.PdfRenderer.Page sheet = sheets.openPage(i)) {
-          android.graphics.Bitmap picture =
-              android.graphics.Bitmap.createBitmap(
-                  sheet.getWidth() * size / 2,
-                  sheet.getHeight() * size / 2,
-                  android.graphics.Bitmap.Config.ARGB_8888);
-          picture.eraseColor(android.graphics.Color.WHITE);
-          sheet.render(
-              picture, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
-          keep(picture, "print-" + name + "-sheet-" + (i + 1) + ".jpg");
-          int foot = picture.getHeight() * 985 / 1000;
-          if (whole
-              && (picture.getPixel(3, foot) == android.graphics.Color.WHITE
-                  || picture.getPixel(picture.getWidth() - 4, foot)
-                      == android.graphics.Color.WHITE))
-            throw new AssertionError(name + ": sheet " + (i + 1) + " does not fill the paper");
-          if (name.equals("exam")) even(picture, i);
-          if (!designed && i == 0 && !words(picture))
-            throw new AssertionError(name + ": the paper came out with no words");
-        }
+      for (int i = 0; i < Math.min(2, sheets.getPageCount()); i++) {
+        android.graphics.Bitmap picture = sheet(sheets, i, size);
+        keep(picture, "print-" + name + "-sheet-" + (i + 1) + ".jpg");
+        int foot = picture.getHeight() * 985 / 1000;
+        if (whole
+            && (picture.getPixel(3, foot) == android.graphics.Color.WHITE
+                || picture.getPixel(picture.getWidth() - 4, foot) == android.graphics.Color.WHITE))
+          throw new AssertionError(name + ": sheet " + (i + 1) + " does not fill the paper");
+        if (name.equals("exam")) even(picture, i);
+        if (!designed && i == 0 && !words(picture))
+          throw new AssertionError(name + ": the paper came out with no words");
+      }
       if (sheets.getPageCount() != pages)
         throw new AssertionError(
             name + ": " + pages + " pages on " + sheets.getPageCount() + " sheets of paper");
@@ -406,6 +477,8 @@ tap('المزيد');tap('الامتحانات');tap('شهر أكتوبر');tap('
     waitJs(ready + "&&document.querySelectorAll('.card .bars').length>1");
     paper("cards", 1, false, true, false);
     print("cards", 1);
+    js("backApp()");
+    saved();
     js("tap('المزيد');tap('كشف الدرجات')");
     js(GROUP);
     waitJs("!!document.querySelector('.listPaper')");
@@ -616,12 +689,13 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
         // The app keeps its screen out of pictures. This emulator holds nobody's data, and a person
         // has to see the pages.
         runOnMainSync(() -> target.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE));
+        reports();
         printing();
         result.putString(
             "stream",
             "PASS Android printing: exam, certificates, cards, marks, receipt and report, one full"
                 + " sheet for each page, no question moved, steady letters, nothing wider than the"
-                + " phone");
+                + " phone, and a saved file for each family");
         finish(Activity.RESULT_OK, result);
         return;
       }
@@ -673,7 +747,8 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
         verifyLedger();
         result.putString(
             "stream",
-            "PASS Android cold process restart, one receipt and one attendance, seven remaining, ledger "
+            "PASS Android cold process restart, one receipt and one attendance, seven remaining,"
+                + " ledger "
                 + fingerprint());
         finish(Activity.RESULT_OK, result);
         return;
