@@ -41,7 +41,7 @@ with sync_playwright() as ctx:
     app.get_by_text('الامتحانات',exact=True).first.click()
     app.locator('main .tile',has_text='شهر أكتوبر').click()
     app.get_by_text('الأسئلة',exact=True).first.click()
-    app.wait_for_function("()=>!!document.querySelector('.pages.ready')")
+    app.wait_for_selector('.pages.ready')
     exam=enc(app.screenshot())
     pdf=browser.new_page()
     font=enc(Path("app/src/main/assets/Cairo.ttf").read_bytes())

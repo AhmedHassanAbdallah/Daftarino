@@ -1,6 +1,6 @@
 # Printed pages: every design in both languages, cards, certificates, receipts, reports, and reading a whole printed answer sheet.
 from playwright.sync_api import sync_playwright
-import base64, json, os, re
+import base64, json, os, re, time
 from pathlib import Path
 out=Path('build/press');out.mkdir(exist_ok=True,parents=True)
 # The first exams are kept in samples/, for a person to look at.
@@ -26,6 +26,12 @@ AR=[('اختيار','ناتج جمع 125 + 375 يساوي ..........',['400','50
  ('صوّب','عدد أضلاع الشكل السداسي *خمسة* أضلاع.',[],'ستة'),
  ('مقالي','مع أحمد 250 جنيهًا، اشترى كتابين سعر الواحد 65 جنيهًا. كم يتبقى معه؟',[],'250 − (2 × 65) = 120 جنيهًا'),
  ('مقالي','ارسم مثلثًا متساوي الساقين طول قاعدته 6 سم وطول كل من ساقيه 5 سم، ثم احسب محيطه.',[],'المحيط = 6 + 5 + 5 = 16 سم')]
+def until(page,ask):
+ 'Asks from outside the page. wait_for_function asks again with eval, which the app\'s own policy refuses.'
+ end=time.monotonic()+30
+ while not page.evaluate(ask):
+  assert time.monotonic()<end,ask
+  page.wait_for_timeout(50)
 # Lists what a reader would see as a fault: something outside its box, a clipped line, or a heading alone at the foot of a page.
 FAULTS="""function faults(){
  const bad=[],holds=(box,n)=>{const a=n.getBoundingClientRect(),b=box.getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1}
@@ -67,7 +73,7 @@ with sync_playwright() as pp:
   return [tuple(round(float(x)) for x in m.split()[2:]) for m in re.findall(rb'/MediaBox\s*\[([^\]]+)\]',data)]
  def pages(name,size=(595,842)):
   'Every page on the screen is one page on paper, and nothing on it is cut.'
-  p.wait_for_function("()=>{const a=[...document.querySelectorAll('.pages')];return a.length&&a.every(n=>n.classList.contains('ready'))}")
+  until(p,"()=>{const a=[...document.querySelectorAll('.pages')];return a.length&&a.every(n=>n.classList.contains('ready'))}")
   cut=p.evaluate('()=>{'+FAULTS+'return faults()}')
   assert not cut,(name,cut[:5])
   got=sheets(name);leaves=p.locator('.leaf').count()
@@ -99,7 +105,7 @@ with sync_playwright() as pp:
  # The first print since the app was opened. Paper has a font that the screen has not used yet, and without it there are no words.
  p.evaluate("()=>{window.print=()=>{window.words=document.fonts.check('700 16px Cairo','أبجد')}}")
  p.locator('nav button',has_text='الحسابات').click();p.locator('main .tile',has_text='إيصال 1 •').click();click('طباعة أو حفظ PDF')
- p.wait_for_function('window.words!==undefined');assert p.evaluate('window.words')
+ until(p,'window.words!==undefined');assert p.evaluate('window.words')
  def open_exam(name):
   p.locator('nav button').last.click();click('الامتحانات');p.locator('main .tile',has_text=name).first.click()
  # Exams: three designs, both languages, the key, all versions together, and a long exam in one and two columns.
@@ -241,7 +247,7 @@ with sync_playwright() as pp:
  p.reload();p.wait_for_selector('nav')
  def files(tools,button,plan):
   p.evaluate('window.files=null');p.locator('nav button').last.click();click(tools);p.locator('dialog[open] button',has_text='تالتة إعدادي').first.click()
-  click(button);p.fill('dialog [name=from]','2026-10-01');p.fill('dialog [name=to]','2026-10-31');p.fill('dialog [name=plan]',plan);save();p.wait_for_function('window.files')
+  click(button);p.fill('dialog [name=from]','2026-10-01');p.fill('dialog [name=to]','2026-10-31');p.fill('dialog [name=plan]',plan);save();until(p,'!!window.files')
   return json.loads(p.evaluate('window.files'))
  made=files('تقارير وكارنيهات','تقارير PDF منفصلة','مراجعة النسبة والتناسب، وحل تدريبات الوحدة الثانية.')
  assert sorted(x['code'] for x in made['students'])==sorted(set(x['code'] for x in made['students'])) and len(made['students'])==12
