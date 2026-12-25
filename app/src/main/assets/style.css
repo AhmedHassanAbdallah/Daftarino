@@ -44,7 +44,6 @@ body {
   overflow-wrap: anywhere;
 }
 #app,
-nav,
 dialog {
   max-width: 780px;
   margin: auto;
@@ -550,6 +549,13 @@ img {
   }
   nav {
     overflow-x: auto;
+  }
+  /* On a tablet the bar goes from edge to edge, and its buttons stay with the page. */
+  @media (min-width: 780px) {
+    nav {
+      padding-left: calc(50% - 385px);
+      padding-right: calc(50% - 385px);
+    }
   }
   nav button {
     min-width: max-content;

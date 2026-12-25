@@ -161,6 +161,27 @@ test('the paper of a student never holds an answer', () => {
     assert.equal(paper.match(/>A</g).length + paper.match(/نموذج A/g).length, 2)
   }
 })
+test('the key is printed in the digits that the questions are typed in', () => {
+  const list = [
+      ask('أكمل', 'ناتج ٥ + ١٠ = ..........', [], '15'),
+      ask('أكمل', 'ناتج ٢٠ + ٥', [], '25'),
+      ask('مقالي', 'اجمع ٣٠ + ٥', [], '35', 2),
+    ],
+    key = text(examPaper(exam(list), 'A', true, info)),
+    latin = list.map((q) => ({ ...q, name: q.name.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 1632) }))
+  for (const answer of ['١٥', '٢٥', '٣٥']) assert.ok(key.includes(answer), answer)
+  assert.doesNotMatch(key, /15|25|35/)
+  for (const answer of ['15', '25', '35'])
+    assert.ok(text(examPaper(exam(latin), 'A', true, info)).includes(answer), answer)
+})
+test('a card has a strip at its foot only when there is something to write on it', () => {
+  const student = { name: 'نور أحمد علي', group: 'السبت', code: '1001' },
+    strip = (who, more = {}) => cardPages([{ ...student, ...more }], who, 'cover').includes('cardEnd')
+  assert.ok(strip(info))
+  assert.ok(strip({ ...info, contact: '', location: 'شارع النصر' }))
+  assert.ok(!strip({ ...info, contact: '', location: '' }))
+  assert.ok(!strip(info, { bars: 'data:image/png;base64,AAAA' }))
+})
 test('what the teacher types cannot break a printed page', () => {
   const evil = '<img src=x onerror=alert(1)>"\'&',
     list = [ask('اختيار', evil, [evil, evil]), ask('أكمل', evil + ' ......', [], evil)],

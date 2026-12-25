@@ -198,12 +198,14 @@ export function scramble(sentence, shuffle) {
 }
 const lines = (n) => '<div class="lines">' + '<i></i>'.repeat(n) + '</div>'
 function examItem({ q, number }, { lang, num, key, width, showPoints }) {
+  // The answers are kept with the digits 0-9, and are printed with the digits of the paper.
   const marks = showPoints ? '<span class="points">(' + num(q.points) + ')</span>' : '',
-    answer = key ? '<div class="answer">' + e(q.key) + '</div>' : '',
+    right = key && q.key != null ? num(q.key) : '',
+    answer = key ? '<div class="answer">' + e(right) + '</div>' : '',
     hasGap = q.name.match(dots)
   let text = rich(
       q.type === 'رتّب' ? scrambled(q) : q.name,
-      key && q.type === 'أكمل' && hasGap?.length === 1 && q.key,
+      q.type === 'أكمل' && hasGap?.length === 1 && right,
     ),
     under = ''
   if (q.type === 'اختيار') {
@@ -228,7 +230,7 @@ function examItem({ q, number }, { lang, num, key, width, showPoints }) {
   } else if (q.type === 'صح أو خطأ')
     text += '<span class="bracket">(<b>' + (key ? (q.key === '1' ? '✓' : '✗') : '') + '</b>)</span>'
   else if (q.type === 'أكمل') {
-    if (!hasGap) text += '<span class="gap wide">' + (key ? '<b>' + e(q.key) + '</b>' : '') + '</span>'
+    if (!hasGap) text += '<span class="gap wide">' + (key ? '<b>' + e(right) + '</b>' : '') + '</span>'
     else if (key && hasGap.length > 1) under = answer
   } else
     under = key ? answer : lines(['رتّب', 'صوّب'].includes(q.type) ? 1 : Math.min(8, Math.max(2, q.points)))
@@ -407,7 +409,7 @@ export function examPaper(x, code, key, info, look = {}) {
       '</div>',
     cover:
       '<div class="plate">' +
-      corner(side, 85, 299) +
+      corner(side, 110, 299) +
       logo +
       '<div class="grow"><div class="over">' +
       e(says.place) +
@@ -671,11 +673,13 @@ const card = (s, info) =>
   '</div></div></div>' +
   (s.bars
     ? '<img class="bars" src="' + s.bars + '" alt="">'
-    : '<div class="cardEnd"><span class="fit"><bdi>' +
-      e(info.location || '') +
-      '</bdi></span><b dir="ltr">' +
-      e(info.contact) +
-      '</b></div>') +
+    : info.location || info.contact
+      ? '<div class="cardEnd"><span class="fit"><bdi>' +
+        e(info.location || '') +
+        '</bdi></span><b dir="ltr">' +
+        e(info.contact || '') +
+        '</b></div>'
+      : '') +
   '</div>'
 // Ten cards of the bank-card size fill one A4 page.
 export function cardPages(list, info, look) {

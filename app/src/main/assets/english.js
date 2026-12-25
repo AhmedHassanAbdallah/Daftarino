@@ -1223,12 +1223,12 @@ const lines = `اليوم|Today
 خيارات الورقة|Paper options
 شكل ورقة الامتحان|Look of the exam paper
 شكل المطبوعات|Look of printed pages
-النموذج|Version
-نموذج {}|Version {}
+النموذج|Model
+نموذج {}|Model {}
 عادي|Normal
 راجع|Check
 س{} رقم {}|Q{} no. {}
-كل النماذج مع بعض|All versions together
+كل النماذج مع بعض|All models together
 صغير • يوفّر ورق|Small • saves paper
 كبير • للصفوف الأولى|Large • for the first grades
 توزيع الأسئلة|Layout of the questions
