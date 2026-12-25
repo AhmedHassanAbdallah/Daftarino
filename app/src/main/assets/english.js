@@ -258,8 +258,6 @@ const lines = `اليوم|Today
 سطر إضافي|Extra line
 صورة اختيارية من ملف|Optional photo
 كارنيهات الطلاب|Student ID cards
-تسجيل الدخول بجوجل|Sign in with Google
-تسجيل الخروج من جوجل|Sign out of Google
 نسخة على Google Drive|Back up to Google Drive
 فتح Google Drive|Open Google Drive
 نسخة مشفّرة|Encrypted backup
@@ -1544,11 +1542,8 @@ const lines = `اليوم|Today
 طابعات ESC/POS المتوافقة المقترنة فقط. تأكد من اسم الطابعة قبل الإرسال.|Paired ESC/POS printers only. Check the printer name before sending.
 اختر صورة JPG أو PNG أو WebP حتى 15 ميجابايت|Choose a JPG, PNG or WebP picture up to 15 MB
 تعذّر قراءة الصورة|The picture could not be read
-حساب جوجل اختياري. يظل رمز الدفتر مستقلًا.|A Google account is optional. The ledger PIN stays separate.
 بيانات المدرس|Teacher details
 الاسم والتواصل والشعار والتوقيع ولون المطبوعات|Name, contact details, logo, signature and print color
-تم تسجيل الدخول|Signed in
-تم تسجيل الخروج|Signed out
 صمّمه وطوّره|Designed and built by
 مطوّر ومصمّم تطبيق|Developer and designer of
 مطوّر ومصمّم تطبيق {}|Developer and designer of {}

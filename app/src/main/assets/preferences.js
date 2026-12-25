@@ -43,54 +43,88 @@ export function appearance(config, dark) {
   }))
     root.style.setProperty('--' + k, v)
 }
+// The web page that Google Play links to is made of these same words, by: npm run privacy
 export function privacyText(en) {
   const items = en
     ? [
         [
           'Who controls the data?',
-          'Teachers decide what to collect. Only enter necessary details with permission, especially for minors. The developer cannot access your local ledger.',
+          'Daftarino is a private ledger for teachers, made by Ahmed Hassan Abdallah. Teachers decide what to record and why. Only enter necessary details with permission, especially for minors. The developer does not receive your data and cannot open your ledger.',
         ],
         [
           'On your device',
-          'Student and guardian details, attendance, photos, marks, payments, settings and files are stored in encrypted SQLite using Android Keystore. Photos are optional, selected from files and used for profiles and cards, never for identification or attendance.',
+          'Teacher, student and guardian details, attendance, marks, payments, settings and files stay on your device only, in a database encrypted with Android Keystore. Photos are optional, selected from files and used for profiles and cards, never for identification or attendance.',
         ],
         [
-          'Google and backups',
-          'Google sign-in is optional. Google Play services manages your session. Your name can prefill the teacher field and the email identifies the account. Signing out does not erase the ledger. Drive opens separately only on request. Confirm the destination account. A password-encrypted copy can include attachments. Keep the password separately. Google policies apply to its services.',
+          'What the app does not collect',
+          'The app has no internet permission, so it cannot send data to the developer or to anyone else. There is no account with the developer and no online sign-in, no advertising and no analytics. Users and PINs that you add stay on the same device. We do not collect, share or sell your data.',
         ],
         [
-          'Sharing and permissions',
-          'No advertising or analytics. You choose exports and communications. PDF, spreadsheets and shared copies may be unencrypted. A WhatsApp draft shares the number and message with WhatsApp. The call button opens the dialler with the number and you place the call. An online lesson link opens outside the app when you tap it. Device permissions support reminders, dictation, Bluetooth printing and system biometrics. Only the optional answer sheet tool can open an external camera app.',
+          'Backups',
+          'Nothing is uploaded automatically. A backup is encrypted with a password that you choose and can include attachments and photos. When you ask to keep it on Google Drive, the Drive app opens and you choose the account and the folder. Google policies apply to its service. Keep the password separately. A backup cannot be opened without it.',
+        ],
+        [
+          'Sharing is your choice',
+          'You choose every file and every recipient. A WhatsApp draft passes the number and the message to WhatsApp. The call button opens the dialler with the number and you place the call. Printing goes through Android’s own window to the printer that you choose. An online lesson link opens outside the app. PDF, spreadsheets and shared copies may be unencrypted, and the app that receives them has its own policy.',
+        ],
+        [
+          'Permissions',
+          'Every permission is optional and asked for only when you use its feature. Microphone: Android turns your question into text on the device itself, and the app does not record, keep or send the sound. Bluetooth: printing on a printer paired with your phone. Notifications: reminders of your lessons. Fingerprint: Android checks it and the app only receives the result. The app does not ask for the camera. Only the optional answer sheet tool can open an external camera app, and the picture is deleted once it is read.',
+        ],
+        [
+          'Children',
+          'The app is made for adult teachers, not for children. A teacher records the details of students under age with the permission of their families, on the teacher’s own device, and they do not reach the developer.',
         ],
         [
           'Retention and deletion',
-          'Remove a photo from Edit. Archiving does not erase financial records. Clearing app storage deletes the local ledger and keys. Delete exports and Drive backups separately. Sign out or revoke Google access in your Google Account. Contact the developer via About without student information.',
+          'Data stays on your device until you delete it. Remove a photo from Edit. Archiving does not erase financial records. Uninstalling the app or clearing its storage deletes the ledger and its keys for good. Delete exports and Drive backups separately.',
+        ],
+        [
+          'Contact',
+          'Ahmed Hassan Abdallah, developer of Daftarino. WhatsApp <bdi>+20&nbsp;101&nbsp;542&nbsp;1255</bdi> or <bdi>+20&nbsp;101&nbsp;745&nbsp;2196</bdi>. Please do not send student information.',
         ],
       ]
     : [
         [
           'مسؤولية البيانات',
-          'المدرّس يحدد ما يجمعه وأسباب استخدامه. اكتفِ بالضروري واحصل على الموافقات اللازمة، خصوصًا لبيانات القاصرين وصورهم. لا يستطيع المطوّر الاطلاع على دفترك المحلي.',
+          'دفترينو دفتر خاص بالمدرّس، طوّره م. أحمد حسن عبدالله. المدرّس يحدد ما يسجّله وأسباب استخدامه. اكتفِ بالضروري واحصل على الموافقات اللازمة، خصوصًا لبيانات القاصرين وصورهم. لا يستلم المطوّر بياناتك ولا يستطيع فتح دفترك.',
         ],
         [
           'ما يُحفظ على الجهاز',
-          'يحفظ التطبيق بيانات المدرّس والطلاب والأسر والحضور والدرجات والحسابات والإعدادات والمرفقات في SQLite مشفّرة بمفاتيح يحميها Android Keystore. صورة الطالب اختيارية من ملف، وتظهر في ملفه وكارنيهه دون تحليل الوجه أو إثبات الحضور بها.',
+          'تبقى بيانات المدرّس والطلاب والأسر والحضور والدرجات والحسابات والإعدادات والمرفقات على جهازك فقط، في قاعدة بيانات مشفّرة بمفاتيح يحميها Android Keystore. صورة الطالب اختيارية من ملف، وتظهر في ملفه وكارنيهه دون تحليل الوجه أو إثبات الحضور بها.',
         ],
         [
-          'جوجل والنسخ الاحتياطي',
-          'تسجيل الدخول اختياري وتدير خدمات Google Play الجلسة. نعرض البريد لتحديد الحساب ويمكن استخدام الاسم لملء بيانات المدرّس. تسجيل الخروج لا يمسح الدفتر. لا يتم رفع نسخة تلقائيًا. عند طلب الحفظ يفتح Drive لاختيار الحساب والمجلد. راجع الحساب، فقد يختلف عن حساب الدخول. النسخة مشفّرة بكلمة مرور وقد تتضمن المرفقات والصور. احتفظ بالكلمة منفصلة. تخضع خدمات جوجل لسياستها.',
+          'ما لا يجمعه التطبيق',
+          'التطبيق ليس له إذن الاتصال بالإنترنت، فلا يستطيع إرسال أي بيانات إلى المطوّر أو إلى أي جهة. لا يوجد حساب لدى المطوّر ولا تسجيل دخول عبر الإنترنت، ولا إعلانات ولا أدوات تتبّع. المستخدمون والرموز التي تضيفها تبقى على الجهاز نفسه. لا نجمع بياناتك ولا نشاركها ولا نبيعها.',
         ],
         [
-          'المشاركة والأذونات',
-          'لا توجد إعلانات أو أدوات تتبّع. تحدد بنفسك الملفات والمستلمين. قد تكون ملفات الطباعة والجداول والنسخ المؤقتة غير مشفّرة. فتح مسودة واتساب يمرّر الرقم والنص إلى الخدمة. زر الاتصال يفتح لوحة الهاتف بالرقم وأنت من يتصل، ورابط الحصة الأونلاين يفتح خارج التطبيق عند ضغطك عليه. الأذونات الاختيارية للتنبيهات والإملاء والطباعة بالبلوتوث وقفل النظام. أداة ورقة الإجابة وحدها قد تفتح تطبيق تصوير خارجي.',
+          'النسخ الاحتياطي',
+          'لا تُرفع أي نسخة تلقائيًا. النسخة مشفّرة بكلمة مرور تختارها، وقد تتضمن المرفقات والصور. عند طلب الحفظ على Google Drive يفتح تطبيق Drive لتختار الحساب والمجلد بنفسك، وتخضع خدمته لسياسة جوجل. احتفظ بكلمة المرور منفصلة، فلا تُفتح النسخة من دونها.',
+        ],
+        [
+          'المشاركة باختيارك',
+          'تحدد بنفسك كل ملف وكل مستلم. فتح مسودة واتساب يمرّر الرقم والنص إلى واتساب. زر الاتصال يفتح لوحة الهاتف بالرقم وأنت من يتصل. الطباعة تتم من نافذة أندرويد وعلى الطابعة التي تختارها. رابط الحصة الأونلاين يفتح خارج التطبيق. قد تكون ملفات PDF والجداول والنسخ المشتركة غير مشفّرة، وللتطبيق الذي يستلمها سياسته الخاصة.',
+        ],
+        [
+          'الأذونات',
+          'كل الأذونات اختيارية، ولا تُطلب إلا عند استخدام ميزتها. الميكروفون: يحوّل أندرويد سؤالك إلى نص على الجهاز نفسه، ولا يسجّل التطبيق الصوت ولا يحفظه ولا يرسله. البلوتوث: للطباعة على طابعة مقترنة بهاتفك. الإشعارات: لتذكيرك بمواعيدك. البصمة: يراجعها أندرويد ولا يستلم التطبيق إلا النتيجة. لا يطلب التطبيق إذن الكاميرا. أداة ورقة الإجابة الاختيارية وحدها قد تفتح تطبيق كاميرا خارجيًا، وتُحذف الصورة بعد قراءتها.',
+        ],
+        [
+          'الأطفال',
+          'التطبيق مصمّم للمدرّسين البالغين، وليس للأطفال. يسجّل المدرّس بيانات الطلاب القاصرين بموافقة أسرهم على جهازه هو، ولا تصل إلى المطوّر.',
         ],
         [
           'الاحتفاظ والحذف',
-          'يمكن تغيير الصورة أو حذفها من تعديل الطالب. الأرشفة لا تمحو السجلات المالية. مسح بيانات التطبيق يحذف الدفتر المحلي ومفاتيحه. احذف النسخ الخارجية وملفات Drive بشكل منفصل. يمكنك تسجيل الخروج أو إلغاء الإذن من حساب جوجل. للتواصل افتح «عن المطوّر» ولا ترسل بيانات طلاب.',
+          'تبقى البيانات على جهازك حتى تحذفها أنت. يمكن تغيير الصورة أو حذفها من تعديل الطالب. الأرشفة لا تمحو السجلات المالية. إزالة التطبيق أو مسح بياناته يحذف الدفتر ومفاتيحه نهائيًا. احذف النسخ الخارجية وملفات Drive بشكل منفصل.',
+        ],
+        [
+          'التواصل',
+          'م. أحمد حسن عبدالله، مطوّر دفترينو. واتساب <bdi>01015421255</bdi> أو <bdi>01017452196</bdi>. لا ترسل بيانات طلاب.',
         ],
       ]
   return (
-    '<small>24 December 2026</small>' + items.map(([h, t]) => '<h3>' + h + '</h3><p>' + t + '</p>').join('')
+    (en ? '<small>Last updated: 25 December 2026</small>' : '<small>آخر تحديث: 25 ديسمبر 2026</small>') +
+    items.map(([h, t]) => '<h3>' + h + '</h3><p>' + t + '</p>').join('')
   )
 }
 export function localize() {

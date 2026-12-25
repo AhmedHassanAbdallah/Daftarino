@@ -90,6 +90,8 @@ jobs:
           cd app/build/outputs
           bash ../../../tests/sign.sh "$PWD/apk/release/app-release-unsigned.apk" \
             "$PWD/bundle/release/app-release.aab" "$PWD/apk/androidTest/debug/app-debug-androidTest.apk"
+      - name: Rehearse what Google Play Console asks for with throwaway keys
+        run: bash tests/play.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Android-output
@@ -126,6 +128,18 @@ jobs:
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             bash tests/portable.sh "$(adb get-serialno)" restore "$RUNNER_TEMP/teacher-fixture.lbk"
             bash tests/print.sh build/print/android-10
+      - name: The Android version that the app is made for, and a phone that folds
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          avd-name: teacher-newest
+          script: |
+            bash tests/android.sh
+            bash tests/screens.sh build/print/android-16-screens
+            bash tests/print.sh build/print/android-16
       - name: Pictures of the print windows
         if: always()
         uses: actions/upload-artifact@v4

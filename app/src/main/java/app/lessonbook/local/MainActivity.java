@@ -8,8 +8,6 @@ import android.print.*;
 import android.view.*;
 import android.webkit.*;
 import android.widget.*;
-import com.google.android.gms.auth.api.signin.*;
-import com.google.android.gms.common.api.ApiException;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -17,6 +15,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
   private WebView web;
+  private FrameLayout frame;
   private Vault vault;
   private ValueCallback<Uri[]> picker;
   private byte[] download;
@@ -26,6 +25,23 @@ public class MainActivity extends Activity {
 
   private void toast(String s) {
     runOnUiThread(() -> Toast.makeText(this, s, Toast.LENGTH_LONG).show());
+  }
+
+  /**
+   * Android 15 shows the window behind the clock and the battery. They take the colours of the page
+   * here, light or dark, and so do the seconds before the page opens.
+   */
+  @SuppressWarnings("deprecation")
+  private void paint(boolean dark) {
+    int paper = dark ? 0xFF121124 : 0xFFF6F6FC;
+    frame.setBackgroundColor(paper);
+    web.setBackgroundColor(paper);
+    getWindow().setStatusBarColor(paper);
+    getWindow().setNavigationBarColor(paper);
+    androidx.core.view.WindowInsetsControllerCompat bars =
+        androidx.core.view.WindowCompat.getInsetsController(getWindow(), frame);
+    bars.setAppearanceLightStatusBars(!dark);
+    bars.setAppearanceLightNavigationBars(!dark);
   }
 
   @Override
@@ -46,9 +62,10 @@ public class MainActivity extends Activity {
     File oldImage = new File(getCacheDir(), "omr/answer.jpg");
     if (oldImage.exists() && !oldImage.delete()) oldImage.deleteOnExit();
     web = new WebView(this);
-    FrameLayout frame = new FrameLayout(this);
+    frame = new FrameLayout(this);
     frame.addView(web);
     setContentView(frame);
+    paint(getPreferences(MODE_PRIVATE).getBoolean("dark", false));
     if (Build.VERSION.SDK_INT >= 30) {
       getWindow().setDecorFitsSystemWindows(false);
       frame.setOnApplyWindowInsetsListener(
@@ -273,42 +290,13 @@ public class MainActivity extends Activity {
             });
   }
 
-  private void accountChanged(String name) {
-    if (web != null)
-      web.evaluateJavascript(
-          "window.accountChanged && window.accountChanged(" + JSONObject.quote(name) + ")", null);
-  }
-
   public final class Bridge {
     @JavascriptInterface
-    public String googleAccount() {
-      GoogleSignInAccount a = GoogleSignIn.getLastSignedInAccount(MainActivity.this);
-      return a == null || a.isExpired() || a.getEmail() == null ? "" : a.getEmail();
-    }
-
-    @JavascriptInterface
-    public void googleLogin(boolean logout) {
+    public void look(boolean dark) {
       runOnUiThread(
           () -> {
-            try {
-              GoogleSignInClient client =
-                  GoogleSignIn.getClient(
-                      MainActivity.this,
-                      new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                          .requestEmail()
-                          .build());
-              if (logout)
-                client
-                    .signOut()
-                    .addOnCompleteListener(
-                        t -> {
-                          if (t.isSuccessful()) accountChanged("");
-                          else toast("تعذر تسجيل الخروج");
-                        });
-              else startActivityForResult(client.getSignInIntent(), 24);
-            } catch (RuntimeException ex) {
-              toast("تحقق من خدمات Google Play");
-            }
+            getPreferences(MODE_PRIVATE).edit().putBoolean("dark", dark).apply();
+            if (web != null) paint(dark);
           });
     }
 
@@ -586,23 +574,6 @@ public class MainActivity extends Activity {
   @Override
   public void onActivityResult(int request, int status, Intent data) {
     super.onActivityResult(request, status, data);
-    if (request == 24) {
-      try {
-        GoogleSignInAccount a =
-            GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
-        if (a != null && a.getEmail() != null)
-          accountChanged(a.getDisplayName() == null ? a.getEmail() : a.getDisplayName());
-        else toast("لم يتم اختيار حساب");
-      } catch (ApiException ex) {
-        toast(
-            ex.getStatusCode() == 10
-                ? "يلزم تسجيل توقيع التطبيق في Google Cloud"
-                : ex.getStatusCode() == 12501
-                    ? "أُلغي تسجيل الدخول"
-                    : "تعذر الدخول بجوجل • " + ex.getStatusCode());
-      }
-      return;
-    }
     Uri uri = status == RESULT_OK && data != null ? data.getData() : null;
     if (uri != null && !"content".equals(uri.getScheme())) uri = null;
     if (request == 12) sheetImage(status == RESULT_OK);

@@ -6,7 +6,7 @@ with sync_playwright() as pw:
  p.set_default_timeout(5000)
  p.add_init_script("""window.calls=0;window.Device={
  read:s=>localStorage[s]||'[]',save:()=>true,visits:()=>{},supportsBio:()=>!localStorage.unavailable,
- offlineVoice:()=>false,googleAccount:()=>'',bio:()=>{window.calls++}
+ offlineVoice:()=>false,bio:()=>{window.calls++}
  }""")
  p.goto('http://127.0.0.1:4567/')
  p.evaluate("""async()=>{const {derive,base64}=await import('./files.js')

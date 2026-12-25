@@ -1014,7 +1014,8 @@ function refresh() {
   render(scrollY, $('#q')?.value, searchData?.limit)
 }
 const systemDark = matchMedia('(prefers-color-scheme:dark)')
-let ownMode = ''
+let ownMode = '',
+  windowDark
 function isDark() {
   const mode = ownMode || cfg().mode
   return mode === 'dark' || (mode !== 'light' && systemDark.matches)
@@ -1034,6 +1035,8 @@ function render(y = 0, query, limit) {
   const dark = isDark()
   document.documentElement.classList.toggle('dark', dark)
   appearance(cfg(), dark)
+  // The clock and the battery of the phone sit on the page's own colour.
+  if (dark !== windowDark) device?.look?.((windowDark = dark))
   if (locked) {
     $('#toast').textContent = ''
     searchData = null
@@ -1212,7 +1215,6 @@ function welcome() {
       'arrow-right',
     ) +
     btn('استعادة نسخة', () => restore(), 'upload', 'soft full') +
-    (device ? btn('تسجيل الدخول بجوجل', () => device.googleLogin(false), 'user-round', 'soft full') : '') +
     btn('جرّب ببيانات تدريبية', demo, 'circle-play', 'link full') +
     wrap(
       btn('سياسة الخصوصية', privacy, 'shield-check', 'link'),
@@ -6170,7 +6172,7 @@ function settingsPage() {
     ) +
     tile(
       tr('الأمان', 'Security'),
-      tr('تسجيل الدخول والرمز والبصمة وصلاحيات المستخدمين', 'Sign-in, PIN, biometrics and permissions'),
+      tr('الرمز والبصمة وصلاحيات المستخدمين', 'PIN, biometrics and permissions'),
       () => go(securityPage),
       'shield-check',
     ) +
@@ -6213,7 +6215,6 @@ function securityPage() {
     '<h2>' +
     tr('الأمان', 'Security') +
     '</h2>' +
-    cloudPanel() +
     '<div class="menuList">' +
     tile(
       tr('الرمز والبصمة', 'PIN and biometrics'),
@@ -8534,7 +8535,7 @@ function toolsPage() {
         [
           'shield-check',
           'الأمان',
-          'رمز الرقم السري بصمة تسجيل دخول حساب جوجل مستخدمين المستخدمون صلاحيات قفل سجل التدقيق google pin security',
+          'رمز الرقم السري بصمة مستخدمين المستخدمون صلاحيات قفل سجل التدقيق pin fingerprint security',
           () => go(securityPage),
         ],
         [
@@ -8877,39 +8878,6 @@ async function portrait(file) {
   })()
   picCache.set(file, job)
   return job
-}
-function cloudPanel() {
-  if (!device || space !== 'main' || !owner()) return ''
-  const email = device.googleAccount()
-  return (
-    '<section class="cloud">' +
-    (email ? '<bdi>' + e(email) + '</bdi>' : '') +
-    wrap(
-      btn(
-        email ? 'تسجيل الخروج من جوجل' : 'تسجيل الدخول بجوجل',
-        () => device.googleLogin(!!email),
-        'user-round',
-      ),
-    ) +
-    '<small>حساب جوجل اختياري. يظل رمز الدفتر مستقلًا.</small></section>'
-  )
-}
-window.accountChanged = (name) => {
-  if (locked || space !== 'main' || !owner()) return
-  if (!cfg().name && name) {
-    form(
-      'بيانات المدرس',
-      [['name', 'اسم المدرس', 'text', name, true]],
-      (v) => {
-        init(v.name)
-        groupForm()
-      },
-      'متابعة',
-    )
-  } else {
-    refresh()
-    toast(name ? 'تم تسجيل الدخول' : 'تم تسجيل الخروج')
-  }
 }
 function privacy() {
   form('سياسة الخصوصية', [], () => {}, 'إغلاق', privacyText(english()))

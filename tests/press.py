@@ -237,7 +237,7 @@ with sync_playwright() as pp:
  assert pages('own-colour')==1 and p.evaluate("getComputedStyle(document.querySelector('.leaf .badge')).backgroundColor")=='rgb(15, 118, 110)'
  # On a phone every family gets a file of its own. It says what the report on the screen says, with no money and no private notes.
  p.evaluate("""()=>{const rows=JSON.parse(localStorage.demo);rows.filter(r=>r.t==='student').forEach(r=>{r.note='كلام خاص بالمدرّس'});localStorage.main=JSON.stringify(rows)}""")
- p.add_init_script("""window.Device={read:s=>localStorage[s]||'[]',save:()=>true,visits:()=>{},supportsBio:()=>false,offlineVoice:()=>false,googleAccount:()=>'',reports:data=>{window.files=data}}""")
+ p.add_init_script("""window.Device={read:s=>localStorage[s]||'[]',save:()=>true,visits:()=>{},supportsBio:()=>false,offlineVoice:()=>false,reports:data=>{window.files=data}}""")
  p.reload();p.wait_for_selector('nav')
  def files(tools,button,plan):
   p.evaluate('window.files=null');p.locator('nav button').last.click();click(tools);p.locator('dialog[open] button',has_text='تالتة إعدادي').first.click()

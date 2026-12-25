@@ -1,0 +1,39 @@
+name: Google Play
+on:
+  workflow_dispatch:
+    inputs:
+      snippet:
+        description: سطر إثبات ملكية اسم الحزمة من Play Console
+        type: string
+      google_key:
+        description: نص ملف encryption_public_key.pem من Play Console نفسها، ومتاخدوش من حد
+        type: string
+permissions:
+  contents: write
+jobs:
+  files:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: The owner's key is used on main only
+        if: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          echo '::error title=جوجل بلاي::شغّل الخطوة دي من فرع main بس.'
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Make what Google Play Console asks for
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SNIPPET: ${{ inputs.snippet }}
+          GOOGLE_KEY: ${{ inputs.google_key }}
+        run: bash release/play.sh play-files
+      - name: Draft release, for the owner only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash release/draft.sh play play-files

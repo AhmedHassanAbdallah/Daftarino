@@ -1,0 +1,7 @@
+<!-- One colour, for phones that paint every icon in the colours of the wallpaper. The mark of attendance is cut out of the book. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="2304" android:viewportHeight="2304">
+ <group android:translateX="645" android:translateY="640">
+  <path android:fillColor="#000000" android:fillType="evenOdd" android:pathData="M169 0 H502 C784.8 0 1014 229.2 1014 512 S784.8 1024 502 1024 H169 Q102 1024 102 957 V67 Q102 0 169 0 Z M381.4 478.8 L490.1 587.5 L753.9 306.1 A61.44 61.44 0 0 1 843.5 390.2 L536.3 717.9 A61.44 61.44 0 0 1 448.1 719.3 L294.5 565.7 A61.44 61.44 0 0 1 381.4 478.8 Z"/>
+  <path android:fillColor="#000000" android:pathData="M51.2 266.3 H163.8 a51.2 51.2 0 0 1 0 102.4 H51.2 a51.2 51.2 0 0 1 0 -102.4 Z M51.2 655.3 H163.8 a51.2 51.2 0 0 1 0 102.4 H51.2 a51.2 51.2 0 0 1 0 -102.4 Z"/>
+ </group>
+</vector>

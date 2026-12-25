@@ -503,6 +503,116 @@ tap('المزيد');tap('الامتحانات');tap('شهر أكتوبر');tap('
     }
   }
 
+  /** A picture of the whole screen, and a small copy of it for the log. */
+  private android.graphics.Bitmap screen(String name) throws Exception {
+    android.graphics.Bitmap all = null;
+    for (int i = 0; i < 20 && (all = getUiAutomation().takeScreenshot()) == null; i++)
+      Thread.sleep(500);
+    if (all == null) throw new AssertionError("Android gives no picture of " + name);
+    all = all.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+    keep(all, "screen-" + name + ".png");
+    keep(
+        android.graphics.Bitmap.createScaledBitmap(
+            all, all.getWidth() / 2, all.getHeight() / 2, true),
+        "screen-" + name + ".jpg");
+    return all;
+  }
+
+  /** The clock and the battery stand on the colour of the page, and they can be read on it. */
+  private void clock(String name, int paper) throws Exception {
+    drawn();
+    android.graphics.Bitmap all = screen(name);
+    int[] top = new int[1];
+    runOnMainSync(() -> top[0] = web.getRootWindowInsets().getSystemWindowInsetTop());
+    if (top[0] == 0) throw new AssertionError(name + " has no place for the clock");
+    int same = 0, clear = 0;
+    float ground = android.graphics.Color.luminance(paper);
+    for (int y = 0; y < top[0]; y++)
+      for (int x = 0; x < all.getWidth(); x++) {
+        int dot = all.getPixel(x, y);
+        if (near(dot, paper)) same++;
+        else if (Math.abs(android.graphics.Color.luminance(dot) - ground) > .4) clear++;
+      }
+    int dots = top[0] * all.getWidth();
+    if (same < dots * .6 || clear < 60)
+      throw new AssertionError(
+          name + ": " + same + " of " + dots + " dots have the page's colour, " + clear + " clear");
+  }
+
+  private static boolean near(int one, int other) {
+    return Math.abs(android.graphics.Color.red(one) - android.graphics.Color.red(other)) < 5
+        && Math.abs(android.graphics.Color.green(one) - android.graphics.Color.green(other)) < 5
+        && Math.abs(android.graphics.Color.blue(one) - android.graphics.Color.blue(other)) < 5;
+  }
+
+  /** The phone takes another shape. The page fills it, and what was typed is still there. */
+  private void shape(String name, int width, int height, int density) throws Exception {
+    shell("wm size " + width + "x" + height);
+    shell("wm density " + density);
+    String page =
+        "window.typing===true&&document.querySelector('dialog[open] [name=name]').value==='نور"
+            + " سامي'&&Math.abs(devicePixelRatio-"
+            + density / 160f
+            + ")<.1&&Math.abs(innerWidth*devicePixelRatio-"
+            + width
+            + ")<200&&document.documentElement.scrollWidth<=innerWidth+1";
+    for (int i = 0; !"true".equals(js(page)); i++) {
+      if (i == 40)
+        throw new AssertionError(
+            name
+                + " lost the page: "
+                + js(
+                    "[window.typing,document.querySelector('dialog[open] [name=name]')?.value,"
+                        + "devicePixelRatio,innerWidth,document.documentElement.scrollWidth].join()"));
+      Thread.sleep(500);
+    }
+    drawn();
+    screen(name);
+  }
+
+  // The phone is unfolded, turned, folded and set to larger things while a name is being typed.
+  private void screens() throws Exception {
+    openDemo();
+    js("tap('اليوم')");
+    clock("light", 0xFFF6F6FC);
+    js(
+        "tap('المزيد');document.querySelector('[aria-label=\"الوضع"
+            + " الليلي\"]').click();tap('اليوم')");
+    waitJs("document.documentElement.classList.contains('dark')");
+    clock("dark", 0xFF121124);
+    js("window.typing=true;tap('طالب جديد')");
+    waitJs("!!document.querySelector('dialog[open] [name=name]')");
+    js("document.querySelector('dialog[open] [name=name]').value='نور سامي'");
+    shape("unfolded", 2208, 1840, 420);
+    shape("turned", 1840, 2208, 420);
+    shape("folded", 1080, 2092, 420);
+    shape("larger", 1080, 2092, 500);
+    shape("half", 1080, 1100, 420);
+    icon();
+  }
+
+  /** The icon as the home screen cuts it, and the one that takes the colours of the wallpaper. */
+  private void icon() throws Exception {
+    android.graphics.drawable.AdaptiveIconDrawable icon =
+        (android.graphics.drawable.AdaptiveIconDrawable)
+            getTargetContext()
+                .getPackageManager()
+                .getApplicationIcon(getTargetContext().getPackageName());
+    android.graphics.drawable.Drawable plain = icon.getMonochrome();
+    if (plain == null) throw new AssertionError("no icon of one colour");
+    android.graphics.Bitmap both =
+        android.graphics.Bitmap.createBitmap(720, 360, android.graphics.Bitmap.Config.ARGB_8888);
+    both.eraseColor(0xFFD9D3FF);
+    android.graphics.Canvas canvas = new android.graphics.Canvas(both);
+    icon.setBounds(20, 20, 340, 340);
+    icon.draw(canvas);
+    plain.setTint(0xFF3A2F8F);
+    // The layers are half as large again as the part that is seen.
+    plain.setBounds(300, -60, 780, 420);
+    plain.draw(canvas);
+    keep(both, "screen-icon.jpg");
+  }
+
   // These optional fixtures run only on disposable test installations, never on a user's ledger.
   private String portable;
 
@@ -574,7 +684,7 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
   }
 
   private WebView web;
-  private boolean checkRoll, storageOnly, uiOnly, freshFlow, reopen, printing;
+  private boolean checkRoll, storageOnly, uiOnly, freshFlow, reopen, printing, screens;
 
   @Override
   public void onCreate(Bundle args) {
@@ -586,6 +696,7 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
     freshFlow = args != null && args.containsKey("freshFlow");
     uiOnly = args != null && args.containsKey("uiOnly");
     printing = args != null && args.containsKey("printing");
+    screens = args != null && args.containsKey("screens");
     start();
   }
 
@@ -699,6 +810,17 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
         finish(Activity.RESULT_OK, result);
         return;
       }
+      if (screens) {
+        // As above: nobody's data is here, and a person has to see the screens.
+        runOnMainSync(() -> target.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE));
+        screens();
+        result.putString(
+            "stream",
+            "PASS Android screens: light and dark up to the clock, and a phone that is unfolded,"
+                + " turned, folded and set to larger things keeps the name that is being typed");
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if (portable != null) {
         portableTest();
         result.putString("stream", "PASS Android portable backup " + portable);
@@ -707,7 +829,7 @@ window.submitForm=()=>document.querySelector('dialog[open] form button.primary')
       }
       if (checkRoll) {
         verifyLedger();
-        expect("typeof Device.googleAccount()==='string'&&typeof Device.driveBackup==='function'");
+        expect("typeof Device.driveBackup==='function'&&typeof Device.look==='function'");
         expect(
             """
 (()=>{

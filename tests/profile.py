@@ -93,11 +93,17 @@ with sync_playwright() as pw:
  p.evaluate("localStorage.main=localStorage.demo")
  p.add_init_script("""window.Device={
  read:s=>localStorage[s]||'[]',save:()=>true,visits:()=>{},supportsBio:()=>false,offlineVoice:()=>false,
- googleAccount:()=>'',googleLogin:logout=>window.authRequested=!logout,driveBackup:data=>window.exported=data
+ look:dark=>window.dark=dark,driveBackup:data=>window.exported=data
  }""")
  p.reload()
- click('المزيد');click('الإعدادات');click('الأمان');click('تسجيل الدخول بجوجل')
- assert p.evaluate('window.authRequested')
+ # The window behind the clock is told once which colours the page has, and again when they change.
+ assert p.evaluate('window.dark')==p.evaluate("document.documentElement.classList.contains('dark')")
+ click('المزيد');p.get_by_label('الوضع الليلي').click()
+ assert p.evaluate('window.dark')==p.evaluate("document.documentElement.classList.contains('dark')")
+ p.get_by_label('الوضع الليلي').click()
+ assert p.evaluate('window.dark')==p.evaluate("document.documentElement.classList.contains('dark')")
+ click('الإعدادات');click('الأمان')
+ assert 'جوجل' not in p.inner_text('main')
  for include in [True,False]:
   if include:back();click('النسخ والاستعادة')
   p.locator('main').get_by_text('نسخة على Google Drive',exact=True).click()
@@ -112,4 +118,4 @@ with sync_playwright() as pw:
    return rows.some(x=>x.t==='student'&&x.name==='ريم أحمد')&&rows.some(x=>!!x.logo)===include
   }""",include)
  assert not errors,errors
- print('PASS mocked Android bridge login request and encrypted Drive payload with and without images')
+ print('PASS mocked Android bridge: colours of the window, no sign-in, and encrypted Drive payload with and without images')

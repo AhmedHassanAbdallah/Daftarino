@@ -2,6 +2,8 @@
 # Checks the owner's signing key, then signs the release packages with it.
 #   bash release/sign.sh                                    checks the key only
 #   bash release/sign.sh in.apk out.apk [in.aab out.aab]    checks, signs, and reads the signature back
+#   bash release/sign.sh --for-google public.pem out.zip    checks, then locks the key itself with Google's public
+#                                                           key, so that Google Play signs with the same key
 # KEYSTORE_B64 is the key file as Base64 text, and STORE_PASSWORD opens it. KEY_PASSWORD is only for a key that
 # has a password of its own. Android refuses an update signed by any key but the first one, so this stops unless
 # the key belongs to cert.pem, the certificate of the published app. Never prints the key or its password.
@@ -35,6 +37,20 @@ keytool -certreq -keystore "$key" -alias "$name" -storepass:env STORE_PASSWORD -
   > /dev/null 2>&1 || stop 'المفتاح جوه الملف له كلمة مرور تانية. سجّلها باسم KEY_PASSWORD.'
 echo 'المفتاح سليم، وهو نفس مفتاح النسخة المنشورة.'
 [[ $# -gt 0 ]] || exit 0
+
+if [[ "$1" == --for-google ]]; then
+  # Google's own tool. What it writes can only be opened with the private half of the public key given here.
+  tool=https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar
+  curl -fsSL --retry 3 -o "$work/pepk.jar" "$tool" || stop 'أداة جوجل للمفاتيح متنزلتش. شغّل الخطوة تاني.'
+  if ! java -jar "$work/pepk.jar" --keystore="$key" --alias="$name" --keystore-pass="$STORE_PASSWORD" \
+    --key-pass="$KEY_PASSWORD" --output="$3" --include-cert --rsa-aes-encryption --encryption-key-path="$2" \
+    > "$work/said" 2>&1 < /dev/null || [[ ! -s "$3" ]]; then
+    grep -vF -e "$STORE_PASSWORD" -e "$KEY_PASSWORD" "$work/said" | head -n 40 || true
+    stop 'أداة جوجل رفضت المفتاح. راجع نص ملف جوجل وابعته كله.'
+  fi
+  echo "المفتاح اتقفل لجوجل بس: $3"
+  exit 0
+fi
 
 apksigner=$(command -v apksigner || printf '%s\n' "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
 "$apksigner" sign --ks "$key" --ks-key-alias "$name" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \

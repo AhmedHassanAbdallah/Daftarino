@@ -21,7 +21,7 @@ with sync_playwright() as pw:
  p.goto('http://127.0.0.1:4567')
  click('جرّب ببيانات تدريبية')
  p.evaluate("localStorage.main=localStorage.demo")
- p.add_init_script("""window.Device={read:s=>localStorage[s]||'[]',save:(s,r)=>{let rows=JSON.parse(localStorage[s]||'[]');for(let x of JSON.parse(r)){rows=rows.filter(y=>x.id!==y.id||x.t!==y.t);rows.push(x)}localStorage[s]=JSON.stringify(rows);return true},visits:()=>{},supportsBio:()=>true,offlineVoice:()=>false,googleAccount:()=>''}""")
+ p.add_init_script("""window.Device={read:s=>localStorage[s]||'[]',save:(s,r)=>{let rows=JSON.parse(localStorage[s]||'[]');for(let x of JSON.parse(r)){rows=rows.filter(y=>x.id!==y.id||x.t!==y.t);rows.push(x)}localStorage[s]=JSON.stringify(rows);return true},visits:()=>{},supportsBio:()=>true,offlineVoice:()=>false}""")
  p.reload()
  p.locator('header [aria-label="الإعدادات"]').click();snap('settings')
  click('الأمان');snap('security');click('الرمز والبصمة')
