@@ -269,12 +269,14 @@ public final class Smoke extends Instrumentation {
             android.os.ParcelFileDescriptor.open(
                 file, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
         android.graphics.pdf.PdfRenderer sheets = new android.graphics.pdf.PdfRenderer(open)) {
+      // The codes on the cards are thin, so their picture is large enough for a reader of codes.
+      int size = name.equals("cards") ? 6 : 3;
       for (int i = 0; i < Math.min(2, sheets.getPageCount()); i++)
         try (android.graphics.pdf.PdfRenderer.Page sheet = sheets.openPage(i)) {
           android.graphics.Bitmap picture =
               android.graphics.Bitmap.createBitmap(
-                  sheet.getWidth() * 3 / 2,
-                  sheet.getHeight() * 3 / 2,
+                  sheet.getWidth() * size / 2,
+                  sheet.getHeight() * size / 2,
                   android.graphics.Bitmap.Config.ARGB_8888);
           picture.eraseColor(android.graphics.Color.WHITE);
           sheet.render(
@@ -399,10 +401,9 @@ tap('المزيد');tap('الامتحانات');tap('شهر أكتوبر');tap('
     pages = Integer.parseInt(js("document.querySelectorAll('.leaf').length"));
     paper("certificates", pages, true, true, true);
     print("certificates", pages);
-    js(
-        "backApp();tap('كارنيهات المجموعة');document.querySelector('dialog[open] form"
-            + " button.primary').click()");
-    waitJs(ready + "&&!!document.querySelector('.card')");
+    js("backApp();tap('كارنيهات المجموعة');document.querySelector('dialog [name=token]').click()");
+    js("document.querySelector('dialog[open] form button.primary').click()");
+    waitJs(ready + "&&document.querySelectorAll('.card .bars').length>1");
     paper("cards", 1, false, true, false);
     print("cards", 1);
     js("tap('المزيد');tap('كشف الدرجات')");

@@ -92,7 +92,7 @@ with sync_playwright() as pp:
     {...one,t:'result',id:id+one.s,exam:id,date:on(n),code:'A',max:20,...(scores?{status:'مرصود',scores,total:scores.reduce((a,b)=>a+b)}:{status:'غائب'})})
   }
   for(const [i,n] of [6,13,20,27].entries()) rows.push({t:'hw',id:'hw'+n,g:g.id,name:'تدريبات الأسبوع '+(i+1),due:on(n),targets:[one.s]},...(i===2?[]:[{...one,t:'task',id:'hw'+n+one.s,hw:'hw'+n,status:1}]))
-  for(let i=0;i<6;i++) rows.push({...s[0],id:'more'+i,code:String(2000+i),name:['آدم سامي','جنى طارق','كريم وائل','ليلى حسام','زياد عمرو','سلمى أيمن'][i]},{...m,id:'mm'+i,s:'more'+i})
+  for(let i=0;i<6;i++) rows.push({...s[0],id:'more'+i,token:crypto.randomUUID(),code:String(2000+i),name:['آدم سامي','جنى طارق','كريم وائل','ليلى حسام','زياد عمرو','سلمى أيمن'][i]},{...m,id:'mm'+i,s:'more'+i})
   localStorage.demo=JSON.stringify(rows)}""",[exam('press-ar','شهر أكتوبر',AR),exam('press-en','October Test',EN),exam('press-long','شامل الترم الأول',AR,4),
   dict(exam('press-omr','تظليل كامل',[r for r in AR if r[2]],3))])
  p.reload();click('جرّب ببيانات تدريبية');p.wait_for_selector('nav')
@@ -208,6 +208,8 @@ with sync_playwright() as pp:
  assert p.get_attribute('.leaf','class')=='leaf cards d-book' and pages('card-book-bars')==2
  click('دفترينو');assert pages('card-bars')==2
  assert all(n['w']>300 for n in p.evaluate("[...document.querySelectorAll('.bars')].map(n=>({w:n.naturalWidth}))"))
+ # Every student has a code of their own.
+ assert p.evaluate("new Set([...document.querySelectorAll('.bars')].map(n=>n.src)).size")==12
  # Certificates lie on their side, one for each student.
  back();click('شهادات');p.select_option('dialog [name=occasion]','1')
  assert p.input_value('dialog [name=title]')=='شهادة تفوّق';save()
