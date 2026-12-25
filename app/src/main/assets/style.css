@@ -1054,6 +1054,7 @@ header strong {
 /* Arrows point along the reading direction. */
 html[lang='en'] .lucide-chevron-left,
 html[lang='en'] .lucide-chevron-right,
+html[lang='en'] .lucide-arrow-left,
 html[lang='en'] .lucide-arrow-right {
   transform: scaleX(-1);
 }

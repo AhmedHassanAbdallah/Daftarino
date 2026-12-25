@@ -93,7 +93,7 @@ with sync_playwright() as pw:
  p.evaluate("localStorage.main=localStorage.demo")
  p.add_init_script("""window.Device={
  read:s=>localStorage[s]||'[]',save:()=>true,visits:()=>{},supportsBio:()=>false,offlineVoice:()=>false,
- look:dark=>window.dark=dark,driveBackup:data=>window.exported=data
+ look:(dark,english)=>{window.dark=dark;window.said=english},driveBackup:data=>window.exported=data
  }""")
  p.reload()
  # The window behind the clock is told once which colours the page has, and again when they change.

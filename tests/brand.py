@@ -13,6 +13,38 @@ with sync_playwright() as pw:
   p.screenshot(path=str(out/(name+'.png')))
  assert p.title()=='دفترينو'
  snap('welcome')
+ # Whoever installs the app from a store can choose the language before anything else, and the sample data follows it.
+ facts=lambda:p.evaluate('[document.documentElement.lang,document.documentElement.dir,document.title].join()')
+ arabic=lambda:p.evaluate("(document.body.innerText.match(/[\\u0600-\\u06ff][^\\n]*/g)||[]).join()")
+ p.get_by_text('English',exact=True).click()
+ assert facts()=='en,ltr,Daftarino' and arabic()=='العربية',arabic()
+ snap('welcome-english')
+ p.get_by_text('العربية',exact=True).click()
+ assert facts()=='ar,rtl,دفترينو'
+ p.get_by_text('English',exact=True).click()
+ p.get_by_text('Try it with sample data',exact=True).click()
+ p.locator('nav').wait_for()
+ assert facts()=='en,ltr,Daftarino' and arabic()=='',arabic()
+ snap('sample-english')
+ p.get_by_text('Exit demo',exact=True).click()
+ assert facts()=='en,ltr,Daftarino' and p.locator('nav').count()==0
+ # The same sample data opened again after the language is changed: its screens follow, and what is in it stays.
+ p.get_by_text('العربية',exact=True).click()
+ p.get_by_text('جرّب ببيانات تدريبية',exact=True).click()
+ p.locator('nav').wait_for()
+ assert facts()=='ar,rtl,دفترينو' and 'Ms. Mariam' in p.inner_text('main')
+ p.get_by_text('الخروج من التجربة',exact=True).click()
+ p.get_by_text('English',exact=True).click()
+ p.get_by_text('Start on this device',exact=True).click()
+ p.fill('dialog [name=name]','Ms. Mariam')
+ p.locator('dialog button.primary').click()
+ p.evaluate("document.querySelector('dialog').close()")
+ p.reload()
+ p.locator('nav').wait_for()
+ assert facts()=='en,ltr,Daftarino' and arabic()=='',arabic()
+ p.evaluate('localStorage.clear()')
+ p.reload()
+ assert facts()=='ar,rtl,دفترينو'
  p.get_by_text('جرّب ببيانات تدريبية',exact=True).click()
  p.evaluate('localStorage.main=localStorage.demo')
  p.reload()

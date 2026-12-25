@@ -1015,7 +1015,9 @@ function refresh() {
 }
 const systemDark = matchMedia('(prefers-color-scheme:dark)')
 let ownMode = '',
-  windowDark
+  windowLook,
+  // The language of the first screen, before there is a ledger to keep it in.
+  tongue = ''
 function isDark() {
   const mode = ownMode || cfg().mode
   return mode === 'dark' || (mode !== 'light' && systemDark.matches)
@@ -1034,9 +1036,13 @@ function render(y = 0, query, limit) {
   dlg.textContent = ''
   const dark = isDark()
   document.documentElement.classList.toggle('dark', dark)
-  appearance(cfg(), dark)
-  // The clock and the battery of the phone sit on the page's own colour.
-  if (dark !== windowDark) device?.look?.((windowDark = dark))
+  appearance(cfg().name ? cfg() : { language: tongue }, dark)
+  // The clock and the battery of the phone sit on the page's own colour, and Android's messages speak its language.
+  const look = [dark, english()]
+  if (look.join() !== windowLook) {
+    windowLook = look.join()
+    device?.look?.(...look)
+  }
   if (locked) {
     $('#toast').textContent = ''
     searchData = null
@@ -1152,6 +1158,7 @@ function updateVisits(ask = false) {
   device.visits(JSON.stringify(visits), !!ask)
 }
 function boot(mode = 'main') {
+  tongue = document.documentElement.lang
   rosterScope = {}
   yearFilter = termFilter = ''
   undoBatch = null
@@ -1176,7 +1183,8 @@ function boot(mode = 'main') {
   home()
 }
 function init(name) {
-  b.commit('owner', [{ ...cfg(), name, t: 'settings', id: 'config' }], 'تأسيس الدفتر')
+  const language = english() ? { language: 'en' } : {}
+  b.commit('owner', [{ ...cfg(), ...language, name, t: 'settings', id: 'config' }], 'تأسيس الدفتر')
 }
 function brandLogo(full = false) {
   const en = english()
@@ -1212,7 +1220,7 @@ function welcome() {
           },
           'أنشئ أول مجموعة',
         ),
-      'arrow-right',
+      'arrow-left',
     ) +
     btn('استعادة نسخة', () => restore(), 'upload', 'soft full') +
     btn('جرّب ببيانات تدريبية', demo, 'circle-play', 'link full') +
@@ -1220,22 +1228,31 @@ function welcome() {
       btn('سياسة الخصوصية', privacy, 'shield-check', 'link'),
       btn('عن المطوّر', developer, 'user-round', 'link'),
     ) +
+    btn(
+      english() ? 'العربية' : 'English',
+      () => {
+        tongue = english() ? 'ar' : 'en'
+        render()
+      },
+      'globe',
+      'link full',
+    ) +
     '</div>'
 }
 function demo() {
   boot('demo')
   if (!cfg().name) {
-    init('أ. مريم')
+    init(tr('أ. مريم', 'Ms. Mariam'))
     let g = uid(),
       group = {
         t: 'group',
         id: g,
-        name: 'تالتة إعدادي • السبت والثلاثاء',
-        subject: 'الرياضيات',
-        grade: 'الثالث الإعدادي',
-        branch: 'السنتر',
+        name: tr('تالتة إعدادي • السبت والثلاثاء', 'Grade 9 • Saturday and Tuesday'),
+        subject: tr('الرياضيات', 'Mathematics'),
+        grade: tr('الثالث الإعدادي', 'Grade 9'),
+        branch: tr('السنتر', 'Centre'),
         room: '1',
-        teacher: 'مريم',
+        teacher: tr('مريم', 'Mariam'),
         duration: 90,
         capacity: 24,
         plan: 'باقة',
@@ -1244,15 +1261,26 @@ function demo() {
         bill: [1, 2],
       }
     b.commit('owner', [group], 'مجموعة')
-    ;['نور أحمد علي', 'عمر أحمد علي', 'يوسف محمود', 'ملك خالد', 'هنا محمد', 'مالك كريم'].forEach(
-      (name, i) => {
-        let s = b.student(name, g, { phone: i < 2 ? '01000000001' : '0100000000' + i })
-        b.subscribe(s, g, day(), addDays(day(), 30))
-        if (i < 3) b.payment([{ s, g, value: 35000 }], 'نقد')
-      },
+    const names = english()
+      ? ['Nour Ahmed Ali', 'Omar Ahmed Ali', 'Youssef Mahmoud', 'Malak Khaled', 'Hana Mohamed', 'Malek Karim']
+      : ['نور أحمد علي', 'عمر أحمد علي', 'يوسف محمود', 'ملك خالد', 'هنا محمد', 'مالك كريم']
+    names.forEach((name, i) => {
+      let s = b.student(name, g, { phone: i < 2 ? '01000000001' : '0100000000' + i })
+      b.subscribe(s, g, day(), addDays(day(), 30))
+      if (i < 3) b.payment([{ s, g, value: 35000 }], 'نقد')
+    })
+    b.commit(
+      'owner',
+      [b.lesson(g, day(), now(), { topic: tr('نظرية فيثاغورس', 'Pythagoras’ theorem') })],
+      'موعد',
     )
-    b.commit('owner', [b.lesson(g, day(), now(), { topic: 'نظرية فيثاغورس' })], 'موعد')
-  }
+  } else if (!locked && tongue !== document.documentElement.lang)
+    // Sample data that was opened before follows the language that is chosen now.
+    b.commit(
+      'owner',
+      [{ ...cfg(), language: tongue }],
+      'إعدادات • ' + tr('المظهر واللغة', 'Display and language'),
+    )
   home()
 }
 const arabicDays = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'],
@@ -2111,7 +2139,7 @@ function firstSteps() {
         done
           ? '<div class="step done">' + ic('circle-check') + '<span>' + label + '</span></div>'
           : i === next
-            ? btn(label, fn, 'arrow-right', 'primary full')
+            ? btn(label, fn, 'arrow-left', 'primary full')
             : '<div class="step"><i>' + (i + 1) + '</i><span>' + label + '</span></div>',
       )
       .join('') +
@@ -6053,7 +6081,7 @@ function pasteStudents(g) {
     },
     'راجع الأسماء',
     hint(
-      'مثال: أحمد محمد 01012345678 — انسخ القايمة من واتساب أو إكسل والصقها. لو كتبت رقمين فالتاني للطالب.',
+      'مثال: أحمد محمد 01000000000 — انسخ القايمة من واتساب أو إكسل والصقها. لو كتبت رقمين فالتاني للطالب.',
     ),
   )
   fieldOf('names').rows = 8
@@ -7652,7 +7680,7 @@ function follow(g = '') {
                 form(
                   'متابعة ' + s.name,
                   [
-                    ['plan', 'عملت إيه؟', 'area', 'تواصل مع الأسرة'],
+                    ['plan', 'عملت إيه؟', 'area', tr('تواصل مع الأسرة', 'Spoke with the family')],
                     ['until', 'فكّرني تاني يوم • اختياري', 'date'],
                   ],
                   (v) =>
@@ -7803,13 +7831,14 @@ const praises = [
   ['التزام', 'شهادة التزام', 'لالتزامك بالحضور وحل الواجبات'],
   ['تقدّم', 'شهادة تقدّم', 'للتحسّن الواضح في مستواك'],
 ]
+const praise = (i) => praises[i].slice(1).map((x) => (english() ? translated(x) : x))
 function certificates(ss) {
   form(
     'الشهادات',
     [
       ['occasion', 'المناسبة', praises.map((x, i) => [i, x[0]])],
-      ['title', 'العنوان', 'text', praises[0][1]],
-      ['body', 'النص', 'area', praises[0][2]],
+      ['title', 'العنوان', 'text', praise(0)[0]],
+      ['body', 'النص', 'area', praise(0)[1]],
       ...ss.map((s, i) => ['s' + i, s.name, 'check', true]),
     ],
     (v) => {
@@ -7833,7 +7862,7 @@ function certificates(ss) {
     'معاينة',
   )
   fieldOf('occasion').onchange = (ev) => {
-    ;[, fieldOf('title').value, fieldOf('body').value] = praises[ev.target.value]
+    ;[fieldOf('title').value, fieldOf('body').value] = praise(ev.target.value)
   }
 }
 function chooseGroup(fn) {

@@ -1025,7 +1025,7 @@ const lines = `اليوم|Today
 السعة هتزيد علشان تكفي العدد|the student limit will be raised to fit
 اسم أو رقم مشابه موجود|A similar name or phone exists
 سطر|Line
-مثال: أحمد محمد 01012345678 — انسخ القايمة من واتساب أو إكسل والصقها. لو كتبت رقمين فالتاني للطالب.|Example: أحمد محمد 01012345678 — copy the list from WhatsApp or Excel and paste it here. If you write two numbers, the second is the student's.
+مثال: أحمد محمد 01000000000 — انسخ القايمة من واتساب أو إكسل والصقها. لو كتبت رقمين فالتاني للطالب.|Example: Ahmed Mohamed 01000000000 — copy the list from WhatsApp or Excel and paste it here. If you write two numbers, the second is the student's.
 ذاكرة محدودة|Limited memory
 الحد 180 كيلوبايت للمرفق|the limit is 180 KB per attachment
 الحد 2 ميجا للملف|The limit is 2 MB per file
@@ -1224,6 +1224,10 @@ const lines = `اليوم|Today
 شكل ورقة الامتحان|Look of the exam paper
 شكل المطبوعات|Look of printed pages
 النموذج|Version
+نموذج {}|Version {}
+عادي|Normal
+راجع|Check
+س{} رقم {}|Q{} no. {}
 كل النماذج مع بعض|All versions together
 صغير • يوفّر ورق|Small • saves paper
 كبير • للصفوف الأولى|Large • for the first grades
@@ -1542,7 +1546,6 @@ const lines = `اليوم|Today
 طابعات ESC/POS المتوافقة المقترنة فقط. تأكد من اسم الطابعة قبل الإرسال.|Paired ESC/POS printers only. Check the printer name before sending.
 اختر صورة JPG أو PNG أو WebP حتى 15 ميجابايت|Choose a JPG, PNG or WebP picture up to 15 MB
 تعذّر قراءة الصورة|The picture could not be read
-بيانات المدرس|Teacher details
 الاسم والتواصل والشعار والتوقيع ولون المطبوعات|Name, contact details, logo, signature and print color
 صمّمه وطوّره|Designed and built by
 مطوّر ومصمّم تطبيق|Developer and designer of
@@ -1743,13 +1746,17 @@ function phrase(text) {
 // Parts are joined with « • »; a name between « and » is never split or changed.
 function sentence(text) {
   if (words.has(text)) return words.get(text)
-  return text
-    .split(/ • (?![^«]*»)/)
-    .map(phrase)
-    .join(' • ')
-    .replace(/[ \u00a0]ج\.م/g, '\u00a0EGP')
-    .replace(/ج\.م/g, 'EGP')
-    .replace(/٪/g, '%')
+  return (
+    text
+      .split(/ • (?![^«]*»)/)
+      .map(phrase)
+      .join(' • ')
+      .replace(/[ \u00a0]ج\.م/g, '\u00a0EGP')
+      .replace(/ج\.م/g, 'EGP')
+      .replace(/٪/g, '%')
+      // The comma between names, when the names themselves are in English.
+      .replace(/^[^\u0620-\u06ff]*$/, (line) => line.replace(/،/g, ','))
+  )
 }
 export function translated(value) {
   if (!arabic.test(value)) return value

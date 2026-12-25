@@ -58,7 +58,10 @@ public final class VisitReminder extends BroadcastReceiver {
     NotificationManager manager = ctx.getSystemService(NotificationManager.class);
     if (!manager.areNotificationsEnabled()) return;
     manager.createNotificationChannel(
-        new NotificationChannel(CHANNEL, "مواعيد المدرّس", NotificationManager.IMPORTANCE_DEFAULT));
+        new NotificationChannel(
+            CHANNEL,
+            Look.say(ctx, "مواعيد المدرّس", "Appointments"),
+            NotificationManager.IMPORTANCE_DEFAULT));
     PendingIntent open =
         PendingIntent.getActivity(
             ctx,
@@ -69,8 +72,12 @@ public final class VisitReminder extends BroadcastReceiver {
     manager.notify(
         101,
         new Notification.Builder(ctx, CHANNEL)
-            .setContentTitle("اقترب موعدك")
-            .setContentText("راجع جدول اليوم للحصص والامتحانات والزيارات.")
+            .setContentTitle(Look.say(ctx, "اقترب موعدك", "Your appointment is near"))
+            .setContentText(
+                Look.say(
+                    ctx,
+                    "راجع جدول اليوم للحصص والامتحانات والزيارات.",
+                    "Check today's lessons, exams and visits."))
             .setSmallIcon(android.R.drawable.ic_menu_recent_history)
             .setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)

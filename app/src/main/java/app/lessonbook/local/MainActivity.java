@@ -23,8 +23,12 @@ public class MainActivity extends Activity {
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private static final String ROOT = "https://lessonbook.invalid/";
 
-  private void toast(String s) {
-    runOnUiThread(() -> Toast.makeText(this, s, Toast.LENGTH_LONG).show());
+  private String say(String arabic, String english) {
+    return Look.say(this, arabic, english);
+  }
+
+  private void toast(String arabic, String english) {
+    runOnUiThread(() -> Toast.makeText(this, say(arabic, english), Toast.LENGTH_LONG).show());
   }
 
   /**
@@ -55,7 +59,7 @@ public class MainActivity extends Activity {
     try {
       vault = new Vault(this);
     } catch (Exception e) {
-      toast("تعذر فتح مفتاح البيانات");
+      toast("تعذر فتح مفتاح البيانات", "The key of your data could not be opened");
       finish();
       return;
     }
@@ -65,7 +69,7 @@ public class MainActivity extends Activity {
     frame = new FrameLayout(this);
     frame.addView(web);
     setContentView(frame);
-    paint(getPreferences(MODE_PRIVATE).getBoolean("dark", false));
+    paint(Look.dark(this));
     if (Build.VERSION.SDK_INT >= 30) {
       getWindow().setDecorFitsSystemWindows(false);
       frame.setOnApplyWindowInsetsListener(
@@ -93,10 +97,14 @@ public class MainActivity extends Activity {
             view.destroy();
             web = null;
             new AlertDialog.Builder(MainActivity.this)
-                .setMessage("توقف عرض الواجهة. أعد فتح الدفتر لاستكمال العمل من آخر عملية محفوظة.")
+                .setMessage(
+                    say(
+                        "توقف عرض الواجهة. أعد فتح الدفتر لاستكمال العمل من آخر عملية محفوظة.",
+                        "The page stopped. Open the ledger again to go on from the last saved"
+                            + " step."))
                 .setCancelable(false)
-                .setPositiveButton("إعادة الفتح", (d, k) -> recreate())
-                .setNegativeButton("إغلاق", (d, k) -> finish())
+                .setPositiveButton(say("إعادة الفتح", "Open again"), (d, k) -> recreate())
+                .setNegativeButton(say("إغلاق", "Close"), (d, k) -> finish())
                 .show();
             return true;
           }
@@ -178,7 +186,7 @@ public class MainActivity extends Activity {
       Runnable next = permitted;
       permitted = null;
       if (results.length > 0 && results[0] == 0 && next != null) next.run();
-      else toast("يمكنك المتابعة من دون منح الإذن");
+      else toast("يمكنك المتابعة من دون منح الإذن", "You can go on without this permission");
     }
   }
 
@@ -198,7 +206,9 @@ public class MainActivity extends Activity {
                     web.evaluateJavascript(
                         "window.omrCapture && window.omrCapture('" + image + "')", null));
           } catch (Exception e) {
-            toast("لم نتمكن من قراءة الورقة. اختر صورة من ملف.");
+            toast(
+                "لم نتمكن من قراءة الورقة. اختر صورة من ملف.",
+                "The sheet could not be read. Choose a picture from a file.");
           } finally {
             if (!file.delete()) file.deleteOnExit();
           }
@@ -222,7 +232,7 @@ public class MainActivity extends Activity {
       startActivityForResult(intent, 12);
     } catch (Exception e) {
       sheetImage(false);
-      toast("اختر صورة الورقة من ملف");
+      toast("اختر صورة الورقة من ملف", "Choose a picture of the sheet from a file");
     }
   }
 
@@ -234,7 +244,7 @@ public class MainActivity extends Activity {
     recognizer.setRecognitionListener(
         new android.speech.RecognitionListener() {
           public void onReadyForSpeech(Bundle b) {
-            toast("اتكلم الآن");
+            toast("اتكلم الآن", "Speak now");
           }
 
           public void onBeginningOfSpeech() {}
@@ -246,7 +256,9 @@ public class MainActivity extends Activity {
           public void onEndOfSpeech() {}
 
           public void onError(int code) {
-            toast("تعذّر التعرف المحلي، اكتب السؤال");
+            toast(
+                "تعذّر التعرف المحلي، اكتب السؤال",
+                "The phone did not catch that. Type your question.");
           }
 
           public void onResults(Bundle b) {
@@ -270,8 +282,9 @@ public class MainActivity extends Activity {
 
   private void biometric() {
     new android.hardware.biometrics.BiometricPrompt.Builder(this)
-        .setTitle("فتح دفتر المالك")
-        .setNegativeButton("إلغاء", getMainExecutor(), (dialog, which) -> dialog.dismiss())
+        .setTitle(say("فتح دفتر المالك", "Open the owner's ledger"))
+        .setNegativeButton(
+            say("إلغاء", "Cancel"), getMainExecutor(), (dialog, which) -> dialog.dismiss())
         .build()
         .authenticate(
             new CancellationSignal(),
@@ -285,17 +298,17 @@ public class MainActivity extends Activity {
 
               @Override
               public void onAuthenticationError(int code, CharSequence msg) {
-                toast("استخدم رمز المالك");
+                toast("استخدم رمز المالك", "Use the owner's PIN");
               }
             });
   }
 
   public final class Bridge {
     @JavascriptInterface
-    public void look(boolean dark) {
+    public void look(boolean dark, boolean english) {
+      Look.keep(MainActivity.this, dark, english);
       runOnUiThread(
           () -> {
-            getPreferences(MODE_PRIVATE).edit().putBoolean("dark", dark).apply();
             if (web != null) paint(dark);
           });
     }
@@ -336,12 +349,15 @@ public class MainActivity extends Activity {
                       i.setClipData(ClipData.newRawUri("Backup", u));
                       startActivity(i);
                     } catch (ActivityNotFoundException | SecurityException ex) {
-                      toast("اختر Google Drive من قائمة التخزين أو احفظ النسخة محليًا");
+                      toast(
+                          "اختر Google Drive من قائمة التخزين أو احفظ النسخة محليًا",
+                          "Choose Google Drive from the list of places, or save the backup on the"
+                              + " phone");
                       exportFile(file.getName(), "application/octet-stream", encoded);
                     }
                   });
             } catch (Exception ex) {
-              toast("تعذر تجهيز النسخة المشفرة");
+              toast("تعذر تجهيز النسخة المشفرة", "The encrypted backup could not be prepared");
             }
           });
     }
@@ -367,7 +383,9 @@ public class MainActivity extends Activity {
                     try {
                       VisitReminder.schedule(MainActivity.this, list);
                     } catch (Exception e) {
-                      toast("تعذر ضبط تذكير التحرك. راجع الجدول.");
+                      toast(
+                          "تعذر ضبط تذكير التحرك. راجع الجدول.",
+                          "The reminder could not be set. Check the schedule.");
                     }
                   });
       if (ask && Build.VERSION.SDK_INT >= 33)
@@ -530,13 +548,18 @@ public class MainActivity extends Activity {
                   () -> {
                     try {
                       startActivity(
-                          share ? Intent.createChooser(intent, "مشاركة الامتحان") : intent);
+                          share
+                              ? Intent.createChooser(
+                                  intent, say("مشاركة الامتحان", "Share the exam"))
+                              : intent);
                     } catch (ActivityNotFoundException | SecurityException ex) {
-                      toast("لا يوجد قارئ مناسب، استخدم حفظ الملف");
+                      toast(
+                          "لا يوجد قارئ مناسب، استخدم حفظ الملف",
+                          "No app can open this file. Save it instead.");
                     }
                   });
             } catch (Exception ex) {
-              toast("تعذر فتح الملف");
+              toast("تعذر فتح الملف", "The file could not be opened");
             }
           });
     }
@@ -558,9 +581,9 @@ public class MainActivity extends Activity {
                         new Intent(Intent.ACTION_SEND)
                             .setType("text/plain")
                             .putExtra(Intent.EXTRA_TEXT, body),
-                        "مشاركة"));
+                        say("مشاركة", "Share")));
             } catch (ActivityNotFoundException e) {
-              toast("لا يوجد تطبيق مناسب");
+              toast("لا يوجد تطبيق مناسب", "No app can do this");
             }
           });
     }
@@ -590,9 +613,11 @@ public class MainActivity extends Activity {
             () -> {
               try (OutputStream out = getContentResolver().openOutputStream(dest, "wt")) {
                 new Reports(this, new JSONObject(json)).archive(out);
-                toast("تم حفظ التقارير الفردية");
+                toast("تم حفظ التقارير الفردية", "The reports were saved");
               } catch (Exception e) {
-                toast("تعذر إكمال التقارير، أعد التصدير");
+                toast(
+                    "تعذر إكمال التقارير، أعد التصدير",
+                    "The reports are not complete. Export them again.");
               }
             });
     }
@@ -605,9 +630,9 @@ public class MainActivity extends Activity {
             () -> {
               try (OutputStream out = getContentResolver().openOutputStream(dest, "wt")) {
                 out.write(bytes);
-                toast("تم حفظ الملف");
+                toast("تم حفظ الملف", "The file was saved");
               } catch (Exception e) {
-                toast("فشل الحفظ • جرّب مكانًا آخر");
+                toast("فشل الحفظ • جرّب مكانًا آخر", "Not saved • Try another place");
               }
             });
     }

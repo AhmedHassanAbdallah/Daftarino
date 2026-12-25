@@ -33,6 +33,19 @@ test('the window behind the clock has the colours of the page', () => {
   )
   assert.deepEqual(pages, [light, dark])
 })
+test('what Android itself says has an English version beside the Arabic one', () => {
+  for (const file of ['MainActivity', 'Printer', 'VisitReminder', 'Reports', 'Vault', 'WholePages', 'Look']) {
+    const code = read(main + 'java/app/lessonbook/local/' + file + '.java').replace(
+      /^\s*(\/?\*|\/\/).*$/gm,
+      '',
+    )
+    // In Java that is formatted, the English text follows the Arabic one after a comma.
+    for (const [text, next] of [...code.matchAll(/"[^"\n]*[\u0600-\u06ff][^"\n]*"(\s*,\s*"[A-Z])?/g)].map(
+      (x) => [x[0], x[1]],
+    ))
+      assert.ok(next, file + ': ' + text)
+  }
+})
 test('the icon on the phone is the mark of the brand', () => {
   for (const file of ['icon_front.xml', 'icon_plain.xml'])
     for (const path of [brand.symbol, brand.rings])

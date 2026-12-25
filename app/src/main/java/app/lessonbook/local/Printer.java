@@ -17,7 +17,8 @@ final class Printer {
     this.worker = worker;
   }
 
-  private void message(String s) {
+  private void message(String arabic, String english) {
+    String s = Look.say(activity, arabic, english);
     activity.runOnUiThread(() -> Toast.makeText(activity, s, Toast.LENGTH_LONG).show());
   }
 
@@ -26,22 +27,25 @@ final class Printer {
     try {
       BluetoothAdapter adapter = activity.getSystemService(BluetoothManager.class).getAdapter();
       if (adapter == null || !adapter.isEnabled()) {
-        message("شغّل البلوتوث أولًا");
+        message("شغّل البلوتوث أولًا", "Turn on Bluetooth first");
         return;
       }
       BluetoothDevice[] choices = adapter.getBondedDevices().toArray(new BluetoothDevice[0]);
       if (choices.length == 0) {
-        message("اربط طابعة ESC/POS من إعدادات الهاتف");
+        message(
+            "اربط طابعة ESC/POS من إعدادات الهاتف",
+            "Pair an ESC/POS printer in the phone's settings");
         return;
       }
       String[] names = new String[choices.length];
       for (int i = 0; i < names.length; i++) names[i] = choices[i].getName();
       new AlertDialog.Builder(activity)
-          .setTitle("اختر الطابعة المقترنة")
+          .setTitle(Look.say(activity, "اختر الطابعة المقترنة", "Choose the paired printer"))
           .setItems(names, (dialog, i) -> worker.execute(() -> send(choices[i], image)))
           .show();
     } catch (SecurityException e) {
-      message("يلزم إذن الأجهزة القريبة للطباعة");
+      message(
+          "يلزم إذن الأجهزة القريبة للطباعة", "Printing needs the permission for nearby devices");
     }
   }
 
@@ -69,9 +73,9 @@ final class Printer {
       }
       out.write(new byte[] {10, 10, 10});
       out.flush();
-      message("أُرسلت بيانات الطباعة");
+      message("أُرسلت بيانات الطباعة", "Sent to the printer");
     } catch (Exception ex) {
-      message("تعذرت الطباعة، استخدم PDF");
+      message("تعذرت الطباعة، استخدم PDF", "Printing failed. Use PDF.");
     }
   }
 }
