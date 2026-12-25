@@ -1,0 +1,525 @@
+{
+ "ar": {
+  "title": "تقرير الطالب",
+  "exams": "الامتحانات",
+  "lessons": "الدروس",
+  "columns": [
+   "الدرس",
+   "المكتسب",
+   "الأسئلة",
+   "المتابعة"
+  ],
+  "plan": "خطة المتابعة",
+  "signs": [
+   "توقيع ولي الأمر",
+   "توقيع المدرّس"
+  ],
+  "dir": "rtl",
+  "tones": {
+   "k": "#0f766e",
+   "kd": "#0d3f49",
+   "kl": "#a4cbc8",
+   "ks": "#e5f0ef",
+   "kp": "#f4f9f8",
+   "ka": "#6bebe1"
+  },
+  "teacher": "أ. مريم حسن",
+  "details": "رياضيات · ‏سنتر النور · ‏01000000000",
+  "logo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABABAMAAABYR2ztAAAAJFBMVEUOdm4AAAD75ooFcm/4+/sOd282iXMOeHCDuLJgnHcAfzQA//9jwmNOAAAADHRSTlP9AP8O/1//nv//AwFJpQeWAAACuElEQVR42nWVvU8UQRiHn333vGNJRDcEMRFzy4aY2KAYE01oLKhFY6ONIfwFFy/E1tYGTkpCDKGjNrHRgKVAQ6xOYi4LYvgSuKDhPjxuLW7vdnZ3mOJud+aZ2d/vnXfmNWyUJjdNctOe2mUoQPf1pgcw887TAm4JcVyaXgm3pAEWX8rYEgBTn7ZCogP4xtBood37bPm0JwZI89aqIi3/3vGiQPn+uqqd/EIzApz0HRJtT9fOWku3fu3R2DgfrznKCk56NQ5g9lcAUgCyfZQY57wfDzAtINuzlwQ4PDPaGmRDM875oBMAshP2pgvh8zcJPjHztxhOK5ZD+I8B2HZvr7Lu5G01FoZtY9u9d9WMcFWnH2xb4NgJuywHRURqAgwbUYIgDqnN8HUET/BTyqIFqCuvj8C0jAElSt/BGA+jsl7zhYITC9CCIuIc4YoCTAIoRmuDGDeqUY1ASVUpVYmYDJSGKiWjADXiAIjhREzG2uyBOdTYU01CxKikRJcJoVHJCE7UZMwooptYU3QnTcbUJk1eDBR0epGcdtpEuF8Fvy1BndeRowT6hQosBf/Nmhxo0kAVLP5ucAiieRMIej0tteCiqKMDKgUhAGajQCDZw+yq/lN3snMEWztqeaY19LAIWJdjAVoByFR8AS9hsrOjDTBsP7MPpCfixByQX/ZSGA2A+pxuI0pgWmSff0XfMrsnmBb1w70LALp8UlD9BTAWG/sMPH6SQ6D5O3fBF7ZzrYS59wXSGqDhBTetcARdb6KjxQVGNq4GV3H5ju6ivNRXad+03acVDTDeKLcBf8ZLOjX3T8KsfvUzYSQzfKwWFGcnUVBWDPVcbA88iI7n1wajNcuqRIra1Hz8ZFXcTWWN/PxisrBmt9yxt61U/rGsKayQ3cJ1gVKJTlmNFndxWvPcpr64Ay6xexL+AwKQxSBB/gpkAAAAAElFTkSuQmCC",
+  "sign": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIUAAAAoBAMAAAAidiQ/AAAAJFBMVEUAAAALIXofPZIeO48eOooXNJACU6cAAP4Ab28hQJsAf/8A//8ZKV2MAAAADHRSTlMACOiiWx4DAQL+AgF/DolUAAADXklEQVR42u1WS28TVxT+rmfm3iEUeuKE2BKtice2SiSoJpdUZMcomza7ySC1SFn0gnhJLLDFAroAGRbAEsn+AWyQ2NEFr0gsAAmJRR+JKqQALU0jtaQgiluSEJc47sLM2ElmUCKkigVnNXPO1XfP+c7rAu/l/5L2t4fII79EU1w9yL4l/wK0SoRCh2WrVsVaDLHI01qodjO6hk+3Kg49VGLXzdVgsHvG91Pbp+aamomPJ8Y/ubOybFwFABz1ujfEexNNPdfLLMMWkx4hJiAAwB10uvSy2WLYY7sDTgtDx6AiMNTOrACAguWiYImmgQY/T8bSRwHwrjwAgSERzgcfe/lh5xejYN/R2KskJVVA4q5HG3fcjY/UwP+dGZ0Hjv9U2aJCKT7p9eplDnAtzUCeHVQEYxmAZJJAnX1EYAW5LdsWGgpJUtIlCM9W4FqONSnNtWGjZ7tk9PTkDDqrlSETYUXH9Bxj8XQC7qBDYIVMEDLT0gDX0xwDn3VKhzHpnInbYRiuZyuulzkgCYCSX7l+Ij2bIHZb1FECtJLbURZmi5sBp/kf7lWf3al9fXFWY99crgGP/5qn8YZtvF30j9acNf+Ix7vH9t96IH5/NnN4/PkSH7gCOnImoDzny9dX6FnjdSUpqfKAyWSfAKDLPg4U5YGldDLX6HEUwLU0vEa/kaRCEQAEy3AAKAooAApQAA04iwkRRsyysgwAO5lpl8MEAMl4lsw8AKaXG6cSBwGAJQ42OPJLtUGMmvxtnf5R9zkA6s/7sV/qDVP/k63XqgC01B/VZX3xarGSGaVGtwDguuU7SbosUREQ8X4KqYTWhgJOe3aBWNHvSD9pLG/IHAOU57jLMHyS/FjIeoRK4CTN+d+8bTo1/QRkpezl49SdTHWfC+qDV9c8nQ1s89PB7KlV1/foc/XZth9vLC/J/urL642TMQBY/8Fw+DCoz9ze+3f9SGEhrLuokm/GoiY3jFQiRoo7mbJPbfo1bGAFiYkB7IJ3KQoC3RNjFXdT2NBaYEfq+DYosN7I6QjDKLVbXaGmK9YQ+ZzWFqbuRmIsnBipak/nw0zcfPHzp1O+I+ffMOoNY5sbvuLMPem4vbIVqiAitoBhWYmVbVCTR91VdHrF2z4O2Bv37Qrl4rrRd+nN9B+dE9LV1CBPxQAAAABJRU5ErkJggg==",
+  "students": [
+   {
+    "code": "1001",
+    "name": "نور أحمد علي",
+    "group": "تالتة إعدادي • السبت والثلاثاء",
+    "photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABaBAMAAADp3Q3kAAAAElBMVEXF4v7A2/+/2/6/2/xVZXpATWDGsI6LAAACZ0lEQVR42u2WwW7TQBCGZ9aNuq7keDfmUiRI2nKrQmJy40bgnXkGDia4DhckpARuFa4d9YCplCwHu453M2tH6g2R09r+9M8/szuzwUvo/jH4D/3T0In5QgJA1gHJCABmKm+D/GgmIYsCvwXCmw8oQMhfTmY1jl4oBQDKIBJWqL+8KBeD93HzvSMbD6fXvFrxnlvQSnJZB9kEscX4NqyXQlk8YdJwi2NBh8NmSlcxCXmhVg4yO7y94E2qkV9DKRc2JftRoY2jDjmrI5R8JKBdqEOYE5Be5Kc0Qo5HQGyhf1HiiHAbRUGG8e3oCKWczE5ozaZI4+qF3pEJVUy4X3QrGc7TCd1SL539qVMfXcu2ZHutbGAJd7/Y1ELp0OZpXI+JLMltbf7w9ax8vEvPC9tRUbNFBgCQpZqQrgTF8BOH4neaTArtkBo3p79wxl+CoV58E0Kx+zEyRuYBBIB+3n3GVX5EI6DsGvYodqs7Nmqd49iPnClsIyM9zTh6yVSKjVJpMrFtC3rJu+cuctdlXjwq6HBeMq96TQqIh6SSvJnX/YiD3llBlAC/v2lO31efqQ72TkZaRvP4MBx+e6vNVeC9PwdKXiiMul6tTSW8veTmbtRD+lFJbPyDTawvoUoJe9fuwb5yzgtNaSmICeXpxr2QGvfP4mY4fDjn1IyqrFdKK0ExGKwb4fqh5X7JG1AmaQjVHsKfwgK9FnslbL/PGACAN7VBZdE7lMp4zLzrKefMvEopU6w1GoCzriC776qcXUr4uMGnAbdTPbcABoAJdCix9uTKb6zdUpkeA+hPn/63NgdgAKo1nACAvxabl2Wc3pFiAAAAAElFTkSuQmCC",
+    "spell": "كود 1001 • 1/12/2026 – 25/12/2026",
+    "figures": [
+     [
+      "الحضور",
+      "7 من 8",
+      "التأخير 1 • المشاركة 3",
+      88
+     ],
+     [
+      "متوسط الامتحانات",
+      "79٪",
+      "3 امتحانات",
+      79
+     ],
+     [
+      "الواجبات",
+      "5 من 6",
+      "واجبات مسلّمة",
+      83
+     ]
+    ],
+    "exams": [
+     [
+      "امتحان الوحدة الأولى",
+      "3/12/2026",
+      "14 من 20",
+      70
+     ],
+     [
+      "مراجعة سريعة",
+      "10/12/2026",
+      "9 من 10",
+      90
+     ],
+     [
+      "امتحان شهر ديسمبر في الجبر والهندسة وحساب المثلثات",
+      "17/12/2026",
+      "31 من 40",
+      78
+     ],
+     [
+      "امتحان الوحدة الثانية",
+      "20/12/2026",
+      "غائب",
+      null
+     ]
+    ],
+    "change": "آخر درجة أقل من اللي قبلها بـ 12 نقطة مئوية",
+    "lessons": [
+     [
+      "المعادلات",
+      "12 من 14",
+      "6",
+      "نقطة قوة"
+     ],
+     [
+      "حساب المثلثات والنسب المثلثية للزوايا الحادة",
+      "9 من 16",
+      "8",
+      "مراجعة"
+     ],
+     [
+      "الهندسة",
+      "20 من 24",
+      "9",
+      "نقطة قوة"
+     ]
+    ],
+    "plan": "مراجعة الدروس المحددة وإعادة حل التدريبات."
+   },
+   {
+    "code": "1002",
+    "name": "عبد الرحمن محمد عبد العزيز السيد إبراهيم الشرقاوي",
+    "group": "تالتة إعدادي • السبت والثلاثاء • مراجعة نهائية • الجمعة",
+    "photo": "",
+    "spell": "كود 1002 • 1/9/2026 – 25/12/2026",
+    "figures": [
+     [
+      "الحضور",
+      "7 من 8",
+      "التأخير 1 • المشاركة 3",
+      88
+     ],
+     [
+      "متوسط الامتحانات",
+      "79٪",
+      "3 امتحانات",
+      79
+     ],
+     [
+      "الواجبات",
+      "—",
+      "لا واجبات",
+      null
+     ]
+    ],
+    "exams": [
+     [
+      "امتحان الوحدة 1",
+      "1/11/2026",
+      "11 من 20",
+      55
+     ],
+     [
+      "امتحان الوحدة 2",
+      "2/11/2026",
+      "18 من 20",
+      90
+     ],
+     [
+      "امتحان الوحدة 3",
+      "3/11/2026",
+      "15 من 20",
+      75
+     ],
+     [
+      "امتحان الوحدة 4",
+      "4/11/2026",
+      "12 من 20",
+      60
+     ],
+     [
+      "امتحان الوحدة 5",
+      "5/11/2026",
+      "19 من 20",
+      95
+     ],
+     [
+      "امتحان الوحدة 6",
+      "6/11/2026",
+      "16 من 20",
+      80
+     ],
+     [
+      "امتحان الوحدة 7",
+      "7/11/2026",
+      "13 من 20",
+      65
+     ],
+     [
+      "امتحان الوحدة 8",
+      "8/11/2026",
+      "20 من 20",
+      100
+     ],
+     [
+      "امتحان الوحدة 9",
+      "9/11/2026",
+      "17 من 20",
+      85
+     ],
+     [
+      "امتحان الوحدة 10",
+      "10/11/2026",
+      "14 من 20",
+      70
+     ],
+     [
+      "امتحان الوحدة 11",
+      "11/11/2026",
+      "11 من 20",
+      55
+     ],
+     [
+      "امتحان الوحدة 12",
+      "12/11/2026",
+      "18 من 20",
+      90
+     ],
+     [
+      "امتحان الوحدة 13",
+      "13/11/2026",
+      "15 من 20",
+      75
+     ],
+     [
+      "امتحان الوحدة 14",
+      "14/11/2026",
+      "12 من 20",
+      60
+     ],
+     [
+      "امتحان الوحدة 15",
+      "15/11/2026",
+      "19 من 20",
+      95
+     ],
+     [
+      "امتحان الوحدة 16",
+      "16/11/2026",
+      "16 من 20",
+      80
+     ],
+     [
+      "امتحان الوحدة 17",
+      "17/11/2026",
+      "13 من 20",
+      65
+     ],
+     [
+      "امتحان الوحدة 18",
+      "18/11/2026",
+      "20 من 20",
+      100
+     ],
+     [
+      "امتحان الوحدة 19",
+      "19/11/2026",
+      "17 من 20",
+      85
+     ],
+     [
+      "امتحان الوحدة 20",
+      "20/11/2026",
+      "14 من 20",
+      70
+     ],
+     [
+      "امتحان الوحدة 21",
+      "21/11/2026",
+      "11 من 20",
+      55
+     ],
+     [
+      "امتحان الوحدة 22",
+      "22/11/2026",
+      "18 من 20",
+      90
+     ]
+    ],
+    "change": "آخر درجة أعلى من اللي قبلها بـ 5 نقاط مئوية",
+    "lessons": [
+     [
+      "الدرس رقم 1",
+      "5 من 10",
+      "3",
+      "مراجعة"
+     ],
+     [
+      "الدرس رقم 2",
+      "6 من 10",
+      "3",
+      "مراجعة"
+     ],
+     [
+      "الدرس رقم 3",
+      "7 من 10",
+      "3",
+      "مراجعة"
+     ],
+     [
+      "الدرس رقم 4",
+      "8 من 10",
+      "3",
+      "نقطة قوة"
+     ],
+     [
+      "الدرس رقم 5",
+      "9 من 10",
+      "3",
+      "نقطة قوة"
+     ],
+     [
+      "الدرس رقم 6",
+      "5 من 10",
+      "3",
+      "مراجعة"
+     ],
+     [
+      "الدرس رقم 7",
+      "6 من 10",
+      "3",
+      "مراجعة"
+     ],
+     [
+      "الدرس رقم 8",
+      "7 من 10",
+      "3",
+      "مراجعة"
+     ],
+     [
+      "الدرس رقم 9",
+      "8 من 10",
+      "3",
+      "نقطة قوة"
+     ],
+     [
+      "الدرس رقم 10",
+      "9 من 10",
+      "3",
+      "نقطة قوة"
+     ],
+     [
+      "الدرس رقم 11",
+      "5 من 10",
+      "3",
+      "مراجعة"
+     ],
+     [
+      "الدرس رقم 12",
+      "6 من 10",
+      "3",
+      "مراجعة"
+     ],
+     [
+      "الدرس رقم 13",
+      "7 من 10",
+      "3",
+      "مراجعة"
+     ],
+     [
+      "الدرس رقم 14",
+      "8 من 10",
+      "3",
+      "نقطة قوة"
+     ]
+    ],
+    "plan": "1. حل تدريبات الدرس رقم 1، وبعدها امتحان قصير في البيت.\n2. حل تدريبات الدرس رقم 2، وبعدها امتحان قصير في البيت.\n3. حل تدريبات الدرس رقم 3، وبعدها امتحان قصير في البيت.\n4. حل تدريبات الدرس رقم 4، وبعدها امتحان قصير في البيت.\n5. حل تدريبات الدرس رقم 5، وبعدها امتحان قصير في البيت.\n6. حل تدريبات الدرس رقم 6، وبعدها امتحان قصير في البيت.\n7. حل تدريبات الدرس رقم 7، وبعدها امتحان قصير في البيت.\n8. حل تدريبات الدرس رقم 8، وبعدها امتحان قصير في البيت.\n9. حل تدريبات الدرس رقم 9، وبعدها امتحان قصير في البيت."
+   },
+   {
+    "code": "1003",
+    "name": "Laila Hossam",
+    "group": "",
+    "photo": "",
+    "spell": "كود 1003 • 1/12/2026 – 25/12/2026",
+    "figures": [
+     [
+      "الحضور",
+      "—",
+      "مفيش حصص في الفترة",
+      null
+     ],
+     [
+      "متوسط الامتحانات",
+      "—",
+      "لسه مفيش نتايج",
+      null
+     ],
+     [
+      "الواجبات",
+      "—",
+      "لا واجبات",
+      null
+     ]
+    ],
+    "exams": [],
+    "change": "",
+    "lessons": [],
+    "plan": "مراجعة الدروس المحددة وإعادة حل التدريبات."
+   }
+  ]
+ },
+ "en": {
+  "title": "Student report",
+  "exams": "Exams",
+  "lessons": "Lessons",
+  "columns": [
+   "Lesson",
+   "Earned",
+   "Questions",
+   "Follow-up"
+  ],
+  "plan": "Follow-up plan",
+  "signs": [
+   "Signature of the parent",
+   "Signature of the teacher"
+  ],
+  "dir": "ltr",
+  "tones": {
+   "k": "#0f766e",
+   "kd": "#0d3f49",
+   "kl": "#a4cbc8",
+   "ks": "#e5f0ef",
+   "kp": "#f4f9f8",
+   "ka": "#6bebe1"
+  },
+  "teacher": "أ. مريم حسن",
+  "details": "رياضيات · ‎سنتر النور · ‎01000000000",
+  "logo": "",
+  "sign": "",
+  "students": [
+   {
+    "code": "1001",
+    "name": "نور أحمد علي",
+    "group": "تالتة إعدادي • السبت والثلاثاء",
+    "photo": "",
+    "spell": "Code 1001 • 1/12/2026 – 25/12/2026",
+    "figures": [
+     [
+      "Attendance",
+      "7 of 8",
+      "Late 1 • Participation 3",
+      88
+     ],
+     [
+      "Exam average",
+      "79%",
+      "3 exams",
+      79
+     ],
+     [
+      "Homework",
+      "5 of 6",
+      "Handed in",
+      83
+     ]
+    ],
+    "exams": [
+     [
+      "امتحان الوحدة الأولى",
+      "3/12/2026",
+      "14 of 20",
+      70
+     ],
+     [
+      "مراجعة سريعة",
+      "10/12/2026",
+      "9 of 10",
+      90
+     ],
+     [
+      "امتحان شهر ديسمبر في الجبر والهندسة وحساب المثلثات",
+      "17/12/2026",
+      "31 of 40",
+      78
+     ],
+     [
+      "امتحان الوحدة الثانية",
+      "20/12/2026",
+      "Absent",
+      null
+     ]
+    ],
+    "change": "Last mark 12 points below the one before",
+    "lessons": [
+     [
+      "المعادلات",
+      "12 of 14",
+      "6",
+      "Strong point"
+     ],
+     [
+      "حساب المثلثات والنسب المثلثية للزوايا الحادة",
+      "9 of 16",
+      "8",
+      "Revision"
+     ],
+     [
+      "الهندسة",
+      "20 of 24",
+      "9",
+      "Strong point"
+     ]
+    ],
+    "plan": "Review the lessons listed and solve the exercises again."
+   },
+   {
+    "code": "1003",
+    "name": "Laila Hossam",
+    "group": "",
+    "photo": "",
+    "spell": "Code 1003 • 1/12/2026 – 25/12/2026",
+    "figures": [
+     [
+      "Attendance",
+      "—",
+      "No lessons in this period",
+      null
+     ],
+     [
+      "Exam average",
+      "—",
+      "No results yet",
+      null
+     ],
+     [
+      "Homework",
+      "—",
+      "No homework",
+      null
+     ]
+    ],
+    "exams": [],
+    "change": "",
+    "lessons": [],
+    "plan": "Review the lessons listed and solve the exercises again."
+   }
+  ]
+ }
+}

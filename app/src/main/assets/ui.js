@@ -1,4 +1,5 @@
 import { appearance, english, fontSizes, typography, localize, palettes, privacyText } from './preferences.js'
+import { translated } from './english.js'
 import brand from './brand.js'
 document.title = brand.name
 for (const [name, value] of Object.entries({
@@ -174,6 +175,7 @@ const nouns = {
   سؤال: ['سؤال واحد', 'سؤالين', 'أسئلة', 'question'],
   حركة: ['حركة واحدة', 'حركتين', 'حركات', 'record'],
   نقطة: ['نقطة واحدة', 'نقطتين', 'نقاط', 'point'],
+  'نقطة مئوية': ['نقطة مئوية واحدة', 'نقطتين مئويتين', 'نقاط مئوية', 'point'],
 }
 function many(n, noun) {
   const [one, two, few, en] = nouns[noun],
@@ -181,6 +183,11 @@ function many(n, noun) {
   if (english()) return n + ' ' + en + (n === 1 ? '' : 's')
   return n === 1 ? one : n === 2 ? two : n + ' ' + (rest > 2 && rest < 11 ? few : noun)
 }
+// Told in words: beside Arabic text a minus sign looks like a dash, and a family can take a fall for a rise.
+const changed = (n) =>
+  n
+    ? 'آخر درجة ' + (n > 0 ? 'أعلى' : 'أقل') + ' من اللي قبلها بـ ' + many(Math.abs(n), 'نقطة مئوية')
+    : 'آخر درجة زي اللي قبلها'
 const action = (f) => {
   actions.set(++counter, f)
   return counter
@@ -7586,7 +7593,7 @@ function academic(s, section, from, to) {
               meter(x.ratios[i]),
           )
           .join('') +
-        (x.delta == null ? '' : '<small>التغير عن السابق • ' + x.delta + ' نقطة مئوية</small>') +
+        (x.delta == null ? '' : '<small>' + changed(x.delta) + '</small>') +
         '</section>'
       : '') +
     (x.lessons.size
@@ -7861,70 +7868,71 @@ function reportStudent(s) {
     'معاينة',
   )
 }
-function studentPaper(s, v) {
+// What a report says about one student. The page and the file of each family both come from here.
+function reportOf(s, v) {
   b.require('report', null, s)
-  personal('member', s)
-  const due = v.finance && can('finance') ? owedTotal(s) : 0,
-    x = stats(s, v.from, v.to),
+  const x = stats(s, v.from, v.to),
     asked = x.hw.filter((r) => ![0, 4].includes(r.status)),
     handed = x.hw.filter((r) => [1, 2].includes(r.status)).length,
     share = (n, all) => (all ? Math.round((100 * n) / all) : null),
-    average = x.ratios.length ? Math.round(x.ratios.reduce((n, r) => n + r, 0) / x.ratios.length) : null,
-    title = 'تقرير الطالب • ' + sname(s)
+    average = x.ratios.length ? Math.round(x.ratios.reduce((n, r) => n + r, 0) / x.ratios.length) : null
+  return {
+    student: {
+      ...get('student', s),
+      group: personal('member', s)
+        .filter((m) => active(m, day()))
+        .map((m) => gname(m.g))
+        .join(' • '),
+    },
+    period: longDate(v.from) + ' – ' + longDate(v.to),
+    figures: [
+      [
+        'الحضور',
+        x.a.length ? x.present + ' من ' + x.a.length : '—',
+        [!x.a.length && 'مفيش حصص في الفترة', x.late && 'التأخير ' + x.late, x.part && 'المشاركة ' + x.part]
+          .filter(Boolean)
+          .join(' • '),
+        share(x.present, x.a.length),
+      ],
+      [
+        'متوسط الامتحانات',
+        average == null ? '—' : average + '٪',
+        x.scores.length ? many(x.scores.length, 'امتحان') : 'لسه مفيش نتايج',
+        average,
+      ],
+      [
+        'الواجبات',
+        asked.length ? handed + ' من ' + asked.length : '—',
+        asked.length ? 'واجبات مسلّمة' : 'لا واجبات',
+        share(handed, asked.length),
+      ],
+    ],
+    exams: x.exams.map((r) => [
+      get('exam', r.exam).name,
+      longDate(r.date),
+      r.status === 'مرصود' ? r.total + ' من ' + r.max : r.status,
+      r.status === 'مرصود' ? Math.round((100 * r.total) / r.max) : null,
+    ]),
+    change: x.delta == null ? '' : changed(x.delta),
+    lessons: [...x.lessons].map(([n, [got, max, count]]) => [
+      n,
+      got + ' من ' + max,
+      count,
+      got / max >= 0.75 ? 'نقطة قوة' : 'مراجعة',
+    ]),
+    plan: v.plan || 'مراجعة الدروس المحددة وإعادة حل التدريبات.',
+  }
+}
+function studentPaper(s, v) {
+  const report = reportOf(s, v),
+    due = v.finance && can('finance') ? owedTotal(s) : 0
   return sheetPage(
-    title,
+    'تقرير الطالب • ' + sname(s),
     press.letterhead(printInfo()) +
-      press.titled('تقرير الطالب') +
+      press.titled(press.reportWords.title) +
       press.reportBody(
         {
-          student: {
-            ...get('student', s),
-            group: personal('member', s)
-              .filter((m) => active(m, day()))
-              .map((m) => gname(m.g))
-              .join(' • '),
-          },
-          period: longDate(v.from) + ' – ' + longDate(v.to),
-          figures: [
-            [
-              'الحضور',
-              x.a.length ? x.present + ' من ' + x.a.length : '—',
-              [
-                !x.a.length && 'مفيش حصص في الفترة',
-                x.late && 'التأخير ' + x.late,
-                x.part && 'المشاركة ' + x.part,
-              ]
-                .filter(Boolean)
-                .join(' • '),
-              share(x.present, x.a.length),
-            ],
-            [
-              'متوسط الامتحانات',
-              average == null ? '—' : average + '٪',
-              x.scores.length ? many(x.scores.length, 'امتحان') : 'لسه مفيش نتايج',
-              average,
-            ],
-            [
-              'الواجبات',
-              asked.length ? handed + ' من ' + asked.length : '—',
-              asked.length ? 'واجبات مسلّمة' : 'لا واجبات',
-              share(handed, asked.length),
-            ],
-          ],
-          exams: x.exams.map((r) => [
-            get('exam', r.exam).name,
-            longDate(r.date),
-            r.status === 'مرصود' ? r.total + ' / ' + r.max : r.status,
-            r.status === 'مرصود' ? Math.round((100 * r.total) / r.max) : null,
-          ]),
-          change: x.delta == null ? '' : 'التغير عن السابق • ' + x.delta + ' نقطة مئوية',
-          lessons: [...x.lessons].map(([n, [got, max, count]]) => [
-            n,
-            got + '/' + max,
-            count,
-            got / max >= 0.75 ? 'نقطة قوة' : 'مراجعة',
-          ]),
-          plan: v.plan || 'مراجعة الدروس المحددة وإعادة حل التدريبات.',
+          ...report,
           note: v.note,
           money:
             v.finance && can('finance')
@@ -7949,54 +7957,11 @@ function batchReports(g) {
     ],
     (v) => {
       check(v.from <= v.to, 'راجع الفترة')
-      let list = members(g).map((s) => {
-        let a = stats(s.id, v.from, v.to)
-        let lines = [
-          { text: longDate(v.from) + ' – ' + longDate(v.to) },
-          {
-            text: 'الحضور ' + a.present + ' من ' + a.a.length + ' • متأخر ' + a.late + ' • مشاركة ' + a.part,
-            percent: Math.round((100 * a.present) / (a.a.length || 1)),
-          },
-          {
-            text:
-              'واجبات مسلّمة ' +
-              a.hw.filter((r) => [1, 2].includes(r.status)).length +
-              ' من ' +
-              a.hw.filter((r) => ![0, 4].includes(r.status)).length,
-          },
-          ...a.scores.map((r, i) => ({
-            text: get('exam', r.exam).name + ' • ' + r.total + ' / ' + r.max,
-            percent: a.ratios[i],
-          })),
-          ...[...a.lessons].map(([name, [score, max, n]]) => ({
-            text:
-              name +
-              ' • ' +
-              score +
-              ' / ' +
-              max +
-              ' • عدد الأسئلة ' +
-              n +
-              ' • ' +
-              (score / max >= 0.75 ? 'نقطة قوة' : 'مراجعة'),
-          })),
-          { text: v.plan },
-        ]
-        return { title: 'تقرير الطالب • ' + s.name, code: s.code, lines }
-      })
+      const list = members(g).map((s) => reportOf(s.id, v))
       check(list.length, 'لا يوجد طلاب')
       b.commit('export', [], 'تجهيز تقارير منفصلة')
-      const info = printInfo()
-      device.reports(
-        JSON.stringify({
-          students: list,
-          teacher: info.teacher,
-          details: [info.specialty, info.center, info.contact].filter(Boolean).join(' • '),
-          logo: info.logo,
-          color: info.color,
-          accent: press.accentOf(info.color),
-        }),
-      )
+      const say = english() ? translated : undefined
+      device.reports(JSON.stringify(press.reportFiles(list, printInfo(), say)))
     },
     'حفظ الملفات',
     '<p>الأرشيف للمدرّس فقط. أرسل لكل أسرة ملف ابنها منفردًا. لا يتضمن التقرير الجماعي معلومات مالية أو ملاحظات داخلية.</p>',
@@ -8493,11 +8458,7 @@ function assistant() {
               if (debt ? value <= 0 : absent ? value <= limit : !value) return ''
               return tile(
                 s.name,
-                debt
-                  ? fmt(value)
-                  : absent
-                    ? a.map((r) => shortDate(r.date)).join(' • ')
-                    : value + ' نقطة مئوية',
+                debt ? fmt(value) : absent ? a.map((r) => shortDate(r.date)).join(' • ') : changed(value),
                 () => go(profile, s.id, debt ? 5 : absent ? 1 : 4),
                 'search',
               )

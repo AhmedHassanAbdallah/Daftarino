@@ -8,6 +8,53 @@ import android.webkit.WebView;
 import java.util.concurrent.*;
 
 public final class Smoke extends Instrumentation {
+  /**
+   * Draws the file of each family from the data that the app sends: tests/press.test.js keeps it
+   * true. Each family has one file with the right number of sheets. They are kept for a person to
+   * look at.
+   */
+  private void reports(android.content.Context ctx) throws Exception {
+    java.nio.charset.Charset utf8 = java.nio.charset.StandardCharsets.UTF_8;
+    java.io.ByteArrayOutputStream text = new java.io.ByteArrayOutputStream();
+    try (java.io.InputStream input = getContext().getAssets().open("reports.json")) {
+      copy(input, text);
+    }
+    org.json.JSONObject all = new org.json.JSONObject(new String(text.toByteArray(), utf8));
+    for (String language : new String[] {"ar", "en"}) {
+      String name = "reports-" + language + ".zip";
+      java.io.File zip = new java.io.File(getTargetContext().getFilesDir(), name);
+      new Reports(ctx, all.getJSONObject(language)).archive(new java.io.FileOutputStream(zip));
+      org.json.JSONArray students = all.getJSONObject(language).getJSONArray("students");
+      try (java.util.zip.ZipInputStream input =
+          new java.util.zip.ZipInputStream(new java.io.FileInputStream(zip))) {
+        for (int i = 0; i < students.length(); i++) {
+          String code = students.getJSONObject(i).getString("code");
+          if (!input.getNextEntry().getName().equals("student-" + code + ".pdf"))
+            throw new AssertionError("separation");
+          java.io.File one = new java.io.File(ctx.getCacheDir(), "one.pdf");
+          try (java.io.OutputStream output = new java.io.FileOutputStream(one)) {
+            copy(input, output);
+          }
+          try (android.graphics.pdf.PdfRenderer pdf =
+              new android.graphics.pdf.PdfRenderer(
+                  android.os.ParcelFileDescriptor.open(
+                      one, android.os.ParcelFileDescriptor.MODE_READ_ONLY))) {
+            int sheets = code.equals("1002") ? 3 : 1;
+            if (pdf.getPageCount() != sheets)
+              throw new AssertionError(code + " has " + pdf.getPageCount() + " sheets");
+          }
+        }
+        if (input.getNextEntry() != null) throw new AssertionError("extra report");
+      }
+    }
+  }
+
+  private static void copy(java.io.InputStream input, java.io.OutputStream output)
+      throws java.io.IOException {
+    byte[] part = new byte[8192];
+    for (int n; (n = input.read(part)) > 0; ) output.write(part, 0, n);
+  }
+
   private void storage() throws Exception {
     android.content.Context ctx =
         new android.content.ContextWrapper(getTargetContext()) {
@@ -67,45 +114,7 @@ public final class Smoke extends Instrumentation {
     try (Vault vault = new Vault(ctx)) {
       if (!vault.read("main").contains("\"2\"")) throw new AssertionError("reopen");
     }
-    java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
-    org.json.JSONArray students = new org.json.JSONArray();
-    for (int i = 1; i <= 2; i++) {
-      org.json.JSONArray lines = new org.json.JSONArray();
-      for (int n = 0; n < i * 6; n++)
-        lines.put(new org.json.JSONObject().put("text", "اختبار الفصل " + i).put("percent", 70));
-      students.put(
-          new org.json.JSONObject()
-              .put("code", "100" + i)
-              .put("title", i == 1 ? "نور" : "عمر")
-              .put("lines", lines));
-    }
-    new Reports(ctx, new org.json.JSONObject().put("teacher", "أ. مريم")).archive(students, output);
-    // The same reports with a colour and the teacher's details, kept for a person to look at.
-    try (java.io.OutputStream picture =
-        getTargetContext().openFileOutput("reports.zip", android.content.Context.MODE_PRIVATE)) {
-      new Reports(
-              ctx,
-              new org.json.JSONObject()
-                  .put("teacher", "أ. مريم حسن")
-                  .put("details", "الرياضيات · سنتر النور · 01000000000")
-                  .put("color", "#0f766e")
-                  .put("accent", "#6beade"))
-          .archive(students, picture);
-    }
-    try (java.util.zip.ZipInputStream input =
-        new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(output.toByteArray()))) {
-      for (int i = 1; i <= 2; i++) {
-        String expected = "student-100" + i + ".pdf";
-        if (!input.getNextEntry().getName().equals(expected))
-          throw new AssertionError("separation");
-        byte[] header = new byte[4];
-        new java.io.DataInputStream(input).readFully(header);
-        if (!"%PDF".equals(new String(header, java.nio.charset.StandardCharsets.US_ASCII)))
-          throw new AssertionError("PDF");
-        input.closeEntry();
-      }
-      if (input.getNextEntry() != null) throw new AssertionError("extra report");
-    }
+    reports(ctx);
     android.util.Log.i(
         "LessonTest",
         "PASS Android separate reports, populated migration, Keystore, encrypted SQLite rollback,"
@@ -222,6 +231,19 @@ public final class Smoke extends Instrumentation {
     return false;
   }
 
+  /** The teacher's name stands at the head of a list, a receipt and a report, in dark letters. */
+  private static boolean words(android.graphics.Bitmap sheet) {
+    int dark = 0;
+    for (int y = 0; y < sheet.getHeight() / 8; y++)
+      for (int x = 0; x < sheet.getWidth(); x++) {
+        int dot = sheet.getPixel(x, y);
+        if (android.graphics.Color.red(dot) < 140
+            && android.graphics.Color.green(dot) < 140
+            && android.graphics.Color.blue(dot) < 140) dark++;
+      }
+    return dark > 100;
+  }
+
   /**
    * The sheets as Android writes them for a printer, kept as pictures. A design that reaches the
    * edges of the paper has its colour at both ends of the foot of every sheet, so a page that came
@@ -265,6 +287,8 @@ public final class Smoke extends Instrumentation {
                       == android.graphics.Color.WHITE))
             throw new AssertionError(name + ": sheet " + (i + 1) + " does not fill the paper");
           if (name.equals("exam")) even(picture, i);
+          if (!designed && i == 0 && !words(picture))
+            throw new AssertionError(name + ": the paper came out with no words");
         }
       if (sheets.getPageCount() != pages)
         throw new AssertionError(
@@ -338,6 +362,10 @@ if(document.querySelector('nav')){tap('المزيد');tap('فتح التجربة
     runOnMainSync(() -> web.reload());
     waitJs("!window.beforePrint && !!window.backApp");
     openDemo();
+    // The first print since the app was opened. Paper has a font that the screen has not used yet.
+    js("tap('الحسابات');tap('إيصال 1 ')");
+    waitJs("!!document.querySelector('.slip')&&document.fonts.check('700 16px Cairo','أبجد')");
+    paper("first", 1, false, false, false);
     js(
         """
 window.width=(node)=>{const r=document.createRange();r.selectNode(node);return r.getBoundingClientRect().width};

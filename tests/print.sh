@@ -19,7 +19,7 @@ adb shell am instrument -w --no-hidden-api-checks -e uiOnly true -e printing tru
   $app.test/app.lessonbook.local.Smoke | tee "$out/log" || true
 adb shell wm size reset
 adb shell wm density reset
-for file in $(adb shell run-as $app ls files | tr -d '\r' | grep -E '^(print-.*[.](png|jpg)|reports[.]zip)$');do
+for file in $(adb shell run-as $app ls files | tr -d '\r' | grep -E '^(print-.*[.](png|jpg)|reports-.*[.]zip)$');do
   adb exec-out run-as $app cat "files/$file" > "$out/$file"
 done
 echo '::group::Small copies of the pictures, in base64'

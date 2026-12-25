@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import {
   accentOf,
   answerPage,
@@ -17,6 +17,7 @@ import {
   questionLabel,
   receiptSlips,
   reportBody,
+  reportFiles,
   scramble,
   sections,
 } from '../app/src/main/assets/print.js'
@@ -28,6 +29,7 @@ import {
   paperLanguage,
   questionTypes,
 } from '../app/src/main/assets/exams.js'
+import { translated } from '../app/src/main/assets/english.js'
 const ask = (type, name, options = [], key = '1', points = 1) => ({ type, name, options, key, points })
 const info = {
   teacher: 'أ. مريم حسن',
@@ -205,6 +207,97 @@ test('what the teacher types cannot break a printed page', () => {
     // A sign that is made safe twice comes out of the printer as '&amp;'.
     assert.doesNotMatch(html, /&amp;(amp|lt|gt|quot|#39);/)
   }
+})
+// What the app sends to Android for the file of each family. The emulators draw this very file, so it is kept beside
+// their test. After a change here or in reportFiles: UPDATE=1 npm test, then look at the reports in the new pictures.
+test('the reports that Android draws are made of what the page shows, in both languages', () => {
+  const path = new URL('../app/src/androidTest/assets/reports.json', import.meta.url),
+    saved = JSON.parse(readFileSync(path, 'utf8')),
+    { logo, sign } = saved.ar,
+    photo = saved.ar.students[0].photo
+  const row = (name, date, got, max = 20) =>
+    got == null ? [name, date, 'غائب', null] : [name, date, got + ' من ' + max, Math.round((100 * got) / max)]
+  const usual = {
+    student: { code: '1001', name: 'نور أحمد علي', group: 'تالتة إعدادي • السبت والثلاثاء', photo },
+    period: '1/12/2026 – 25/12/2026',
+    figures: [
+      ['الحضور', '7 من 8', 'التأخير 1 • المشاركة 3', 88],
+      ['متوسط الامتحانات', '79٪', '3 امتحانات', 79],
+      ['الواجبات', '5 من 6', 'واجبات مسلّمة', 83],
+    ],
+    exams: [
+      row('امتحان الوحدة الأولى', '3/12/2026', 14),
+      row('مراجعة سريعة', '10/12/2026', 9, 10),
+      row('امتحان شهر ديسمبر في الجبر والهندسة وحساب المثلثات', '17/12/2026', 31, 40),
+      row('امتحان الوحدة الثانية', '20/12/2026'),
+    ],
+    change: 'آخر درجة أقل من اللي قبلها بـ 12 نقطة مئوية',
+    lessons: [
+      ['المعادلات', '12 من 14', 6, 'نقطة قوة'],
+      ['حساب المثلثات والنسب المثلثية للزوايا الحادة', '9 من 16', 8, 'مراجعة'],
+      ['الهندسة', '20 من 24', 9, 'نقطة قوة'],
+    ],
+    plan: 'مراجعة الدروس المحددة وإعادة حل التدريبات.',
+  }
+  const list = (length, make) => Array.from({ length }, (_, i) => make(i, i + 1))
+  const long = {
+    student: {
+      code: '1002',
+      name: 'عبد الرحمن محمد عبد العزيز السيد إبراهيم الشرقاوي',
+      group: 'تالتة إعدادي • السبت والثلاثاء • مراجعة نهائية • الجمعة',
+    },
+    period: '1/9/2026 – 25/12/2026',
+    figures: [usual.figures[0], usual.figures[1], ['الواجبات', '—', 'لا واجبات', null]],
+    exams: list(22, (i, n) => row('امتحان الوحدة ' + n, (i % 28) + 1 + '/11/2026', 11 + ((i * 7) % 10))),
+    change: 'آخر درجة أعلى من اللي قبلها بـ 5 نقاط مئوية',
+    lessons: list(14, (i, n) => [
+      'الدرس رقم ' + n,
+      5 + (i % 5) + ' من 10',
+      3,
+      i % 5 > 2 ? 'نقطة قوة' : 'مراجعة',
+    ]),
+    plan: list(9, (i, n) => n + '. حل تدريبات الدرس رقم ' + n + '، وبعدها امتحان قصير في البيت.').join('\n'),
+  }
+  const empty = {
+    student: { code: '1003', name: 'Laila Hossam', group: '' },
+    period: usual.period,
+    figures: [
+      ['الحضور', '—', 'مفيش حصص في الفترة', null],
+      ['متوسط الامتحانات', '—', 'لسه مفيش نتايج', null],
+      ['الواجبات', '—', 'لا واجبات', null],
+    ],
+    exams: [],
+    change: '',
+    lessons: [],
+    plan: usual.plan,
+  }
+  const teacher = { ...info, color: '#0f766e' },
+    // In English the app counts in English before the words are put in its language.
+    english = {
+      ...usual,
+      student: { ...usual.student, photo: null },
+      figures: [usual.figures[0], ['متوسط الامتحانات', '79٪', '3 exams', 79], usual.figures[2]],
+      change: 'آخر درجة أقل من اللي قبلها بـ 12 points',
+    },
+    made = {
+      ar: reportFiles([usual, long, empty], { ...teacher, logo, sign }),
+      en: reportFiles([english, empty], { ...teacher, dir: 'ltr' }, translated),
+    }
+  if (process.env.UPDATE) writeFileSync(path, JSON.stringify(made, null, 1) + '\n')
+  else assert.deepEqual(JSON.parse(JSON.stringify(made)), saved)
+  // Every word of the app has its English form, and the names stay as they are typed.
+  const { teacher: a, details, students, ...words } = made.en
+  assert.doesNotMatch(JSON.stringify(words), /[\u0600-\u06ff]/)
+  assert.doesNotMatch(JSON.stringify(students[1]), /[\u0600-\u06ff]/)
+  const { spell, figures, change, plan } = students[0]
+  assert.doesNotMatch(JSON.stringify([spell, figures, change, plan]), /[\u0600-\u06ff]/)
+  assert.equal(change, 'Last mark 12 points below the one before')
+  assert.deepEqual([a, students[0].name], [info.teacher, usual.student.name])
+  assert.match(details, /سنتر النور/)
+  // The page has the same words: nothing is written twice.
+  const page = reportBody({ ...usual, note: '', money: '' }, info)
+  for (const text of [made.ar.exams, made.ar.lessons, made.ar.plan, ...made.ar.columns, ...made.ar.signs])
+    assert.ok(page.includes('>' + text + '<'), text)
 })
 test('stars and dots are drawn as lines, and sums stay as they are typed', () => {
   assert.equal(plainText('حوّل *الكلمة* دي'), 'حوّل الكلمة دي')

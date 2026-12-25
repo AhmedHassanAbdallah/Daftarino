@@ -34,19 +34,21 @@ export function accentOf(k) {
   return tone
 }
 // One colour becomes the family that every printed page uses.
-export function inks(color) {
-  const k = mainInk(color),
-    kd = mix(k, '#0b0824', 0.5)
-  return Object.entries({
+export function tones(color) {
+  const k = mainInk(color)
+  return {
     k,
-    kd,
-    // The dark tone without any of its strength. Fading to 'transparent' prints a black haze on older phones.
-    kd0: 'rgba(' + rgb(kd) + ',0)',
+    kd: mix(k, '#0b0824', 0.5),
     kl: mix(k, '#ffffff', 0.62),
     ks: mix(k, '#ffffff', 0.89),
     kp: mix(k, '#ffffff', 0.955),
     ka: accentOf(k),
-  })
+  }
+}
+export function inks(color) {
+  const family = tones(color)
+  // The dark tone without any of its strength. Fading to 'transparent' prints a black haze on older phones.
+  return Object.entries({ ...family, kd0: 'rgba(' + rgb(family.kd) + ',0)' })
     .map(([name, value]) => '--' + name + ':' + value)
     .join(';')
 }
@@ -468,14 +470,14 @@ export function examPaper(x, code, key, info, look = {}) {
 
 // --- Receipts, reports and lists ---
 // The letterhead is the logo's outline laid flat: a spine with two rings and a round far side.
+const contacts = (info) => [info.specialty, info.center, info.contact, info.location].filter(Boolean)
 export const letterhead = (info) =>
   '<div class="letter"><i class="spine"></i><i class="ring"></i><i class="ring"></i>' +
   (info.logo ? '<img src="' + e(info.logo) + '" alt="">' : symbol()) +
   '<div class="grow"><h2>' +
   e(info.teacher) +
   '</h2><div>' +
-  [info.specialty, info.center, info.contact, info.location]
-    .filter(Boolean)
+  contacts(info)
     .map((x) => '<bdi>' + e(x) + '</bdi>')
     .join(' · ') +
   '</div></div></div>'
@@ -488,6 +490,8 @@ const grid = (head, rows) =>
   '</thead><tbody>' +
   rows.map((row) => cells('td', row)).join('') +
   '</tbody></table>'
+// On a narrow screen a wide table slides under the finger and the page stays in its place. Paper shows all of it.
+const sliding = (head, rows) => '<div class="sliding">' + grid(head, rows) + '</div>'
 // A class list for paper, where nothing slides sideways: all its columns stand between the margins.
 export const listPaper = (head, rows) =>
   '<div class="listPaper onPaper"><div>' + grid(head, rows) + '</div></div>'
@@ -503,7 +507,7 @@ export function receiptSlips(r, info) {
     '</b><span>' +
     e(r.when) +
     '</span></div>' +
-    grid(r.head, r.rows) +
+    sliding(r.head, r.rows) +
     '<div class="net"><span class="grow">صافي المقبوض</span><b>' +
     e(r.net) +
     '</b></div><div class="slipFoot"><small class="grow">' +
@@ -518,6 +522,15 @@ export function receiptSlips(r, info) {
     '<div class="cut onPaper"></div>' +
     slip('نسخة المدرّس', 'onPaper').replace('<div', '<div aria-hidden="true"')
   )
+}
+// The words of a report. The page and the files that Android draws have the same ones.
+export const reportWords = {
+  title: 'تقرير الطالب',
+  exams: 'الامتحانات',
+  lessons: 'الدروس',
+  columns: ['الدرس', 'المكتسب', 'الأسئلة', 'المتابعة'],
+  plan: 'خطة المتابعة',
+  signs: ['توقيع ولي الأمر', 'توقيع المدرّس'],
 }
 const bar = (percent) =>
   '<div class="bar100"><i style="width:' + Math.max(0, Math.min(100, percent)) + '%"></i></div>'
@@ -551,7 +564,7 @@ export function reportBody(r, info) {
       .join('') +
     '</div>' +
     block(
-      'الامتحانات',
+      reportWords.exams,
       r.exams
         .map(
           ([name, when, mark, percent]) =>
@@ -567,16 +580,55 @@ export function reportBody(r, info) {
         )
         .join('') + (r.change ? '<small>' + e(r.change) + '</small>' : ''),
     ) +
-    block('الدروس', r.lessons.length && grid(['الدرس', 'المكتسب', 'الأسئلة', 'المتابعة'], r.lessons)) +
-    '<div class="block plan"><h3>خطة المتابعة</h3><p>' +
+    block(reportWords.lessons, r.lessons.length && sliding(reportWords.columns, r.lessons)) +
+    '<div class="block plan"><h3>' +
+    reportWords.plan +
+    '</h3><p>' +
     e(r.plan) +
     '</p></div>' +
     block('ملحوظة للأسرة', r.note && '<p translate="no">' + e(r.note) + '</p>') +
     (r.money ? '<div class="net"><b>' + e(r.money) + '</b></div>' : '') +
-    '<div class="signs"><div><span>توقيع ولي الأمر</span><b></b></div><i></i><div><span>توقيع المدرّس</span><b>' +
+    '<div class="signs"><div><span>' +
+    reportWords.signs[0] +
+    '</span><b></b></div><i></i><div><span>' +
+    reportWords.signs[1] +
+    '</span><b>' +
     (info.sign ? '<img src="' + e(info.sign) + '" alt="">' : '') +
     '</b></div></div>'
   )
+}
+// The same report as data, for the file of each family: Reports.java draws it. «say» puts the app's own words in the
+// language of the screen, and names stay as they are.
+export function reportFiles(reports, info, say = (text) => text) {
+  const words = (list) => list.map((x) => (typeof x === 'string' ? say(x) : x)),
+    // Without this mark a phone number after Latin letters changes its place.
+    dot = ' · ' + (info.dir === 'rtl' ? '\u200f' : '\u200e')
+  return {
+    title: say(reportWords.title),
+    exams: say(reportWords.exams),
+    lessons: say(reportWords.lessons),
+    columns: words(reportWords.columns),
+    plan: say(reportWords.plan),
+    signs: words(reportWords.signs),
+    dir: info.dir,
+    tones: tones(info.color),
+    teacher: info.teacher,
+    details: contacts(info).join(dot),
+    logo: info.logo || '',
+    sign: info.sign || '',
+    students: reports.map((r) => ({
+      code: r.student.code,
+      name: r.student.name,
+      group: r.student.group,
+      photo: r.student.photo || '',
+      spell: say('كود ' + r.student.code) + ' • ' + r.period,
+      figures: r.figures.map(words),
+      exams: r.exams.map(([name, ...rest]) => [name, ...words(rest)]),
+      change: say(r.change),
+      lessons: r.lessons.map((row) => words(row).map(String)),
+      plan: say(r.plan),
+    })),
+  }
 }
 
 // --- Student cards ---
@@ -817,7 +869,8 @@ export async function layoutPages(root) {
   steadyText()
   const boxes = [...root.querySelectorAll('.pages')],
     lists = [...root.querySelectorAll('.listPaper')]
-  if (!boxes.length && !lists.length) return
+  if (!boxes.length && !lists.length && !root.querySelector('.sheet')) return
+  // Paper has a font that the screen may not have used yet. A print that starts without it comes out with no words.
   await Promise.all(faces.map((f) => document.fonts.load(f, 'أبجد Abc 123').catch(() => {})))
   lists.forEach(fitList)
   for (const box of boxes) {

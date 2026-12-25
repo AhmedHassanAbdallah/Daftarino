@@ -1,6 +1,6 @@
 # Printed pages: every design in both languages, cards, certificates, receipts, reports, and reading a whole printed answer sheet.
 from playwright.sync_api import sync_playwright
-import base64, os, re
+import base64, json, os, re
 from pathlib import Path
 out=Path('build/press');out.mkdir(exist_ok=True,parents=True)
 # The first exams are kept in samples/, for a person to look at.
@@ -82,10 +82,24 @@ with sync_playwright() as pp:
   rows.push({...c,specialty:'الرياضيات',center:'سنتر النور',contact:'01000000000',location:'شارع المدرسة'},{...s[1],name:'عبد الرحمن محمد عبد العزيز السيد إبراهيم'})
   rows.push({...g,id:'english',name:'تالتة ابتدائي',subject:'اللغة الإنجليزية',grade:'الثالث الابتدائي'})
   for(const x of exams) rows.push({...x,g:x.id==='press-en'?'english':g.id})
+  // A month of work for one report: eight lessons, three marks and an absence, and four pieces of homework.
+  const one={g:g.id,s:s[0].id},on=n=>'2026-10-'+String(n).padStart(2,'0'),done=rows.find(r=>r.t==='lesson')
+  for(const [i,n] of [3,6,10,13,17,20,24,27].entries()) rows.push({...done,id:'day'+n,date:on(n)},{...one,t:'attendance',id:'day'+n+one.s,l:'day'+n,date:on(n),state:[1,1,2,1,1,3,1,1][i]})
+  for(const n of [6,17]) rows.push({...one,t:'participation',id:'part'+n,l:'day'+n,date:on(n)})
+  for(const [name,n,scores] of [['امتحان الوحدة الأولى',6,[4,3,5,2]],['مراجعة سريعة',13,[5,4,5,4]],['امتحان الوحدة الثانية',20,null],['امتحان نصف الترم في الجبر والهندسة',27,[5,3,4,3]]]){
+   const list=['المعادلات','النسبة والتناسب','الهندسة','المعادلات'].map((lesson,i)=>({type:'مقالي',name:'سؤال '+(i+1),options:[],key:'',points:5,explain:'',lesson})),id='mark'+n
+   rows.push({t:'exam',id,g:g.id,name,date:on(n),duration:30,instructions:'',max:20,published:true,models:{A:list,B:list,C:list,D:list}},
+    {...one,t:'result',id:id+one.s,exam:id,date:on(n),code:'A',max:20,...(scores?{status:'مرصود',scores,total:scores.reduce((a,b)=>a+b)}:{status:'غائب'})})
+  }
+  for(const [i,n] of [6,13,20,27].entries()) rows.push({t:'hw',id:'hw'+n,g:g.id,name:'تدريبات الأسبوع '+(i+1),due:on(n),targets:[one.s]},...(i===2?[]:[{...one,t:'task',id:'hw'+n+one.s,hw:'hw'+n,status:1}]))
   for(let i=0;i<6;i++) rows.push({...s[0],id:'more'+i,code:String(2000+i),name:['آدم سامي','جنى طارق','كريم وائل','ليلى حسام','زياد عمرو','سلمى أيمن'][i]},{...m,id:'mm'+i,s:'more'+i})
   localStorage.demo=JSON.stringify(rows)}""",[exam('press-ar','شهر أكتوبر',AR),exam('press-en','October Test',EN),exam('press-long','شامل الترم الأول',AR,4),
   dict(exam('press-omr','تظليل كامل',[r for r in AR if r[2]],3))])
  p.reload();click('جرّب ببيانات تدريبية');p.wait_for_selector('nav')
+ # The first print since the app was opened. Paper has a font that the screen has not used yet, and without it there are no words.
+ p.evaluate("()=>{window.print=()=>{window.words=document.fonts.check('700 16px Cairo','أبجد')}}")
+ p.locator('nav button',has_text='الحسابات').click();p.locator('main .tile',has_text='إيصال 1 •').click();click('طباعة أو حفظ PDF')
+ p.wait_for_function('window.words!==undefined');assert p.evaluate('window.words')
  def open_exam(name):
   p.locator('nav button').last.click();click('الامتحانات');p.locator('main .tile',has_text=name).first.click()
  # Exams: three designs, both languages, the key, all versions together, and a long exam in one and two columns.
@@ -204,9 +218,14 @@ with sync_playwright() as pp:
  p.locator('nav button',has_text='الحسابات').click();p.locator('main .tile',has_text='إيصال 1 •').click();p.wait_for_selector('article .slip')
  assert p.locator('.slip:visible').count()==1 and sheets('receipt')==[(595,842)]
  p.emulate_media(media='print');assert p.locator('.slip:visible').count()==2 and p.locator('.copy:visible').all_inner_texts()==['نسخة ولي الأمر','نسخة المدرّس'];p.emulate_media(media='null')
+ def report(button='تقرير'):
+  click(button);p.fill('dialog [name=from]','2026-10-01');p.fill('dialog [name=to]','2026-10-31');p.fill('dialog [name=plan]','مراجعة النسبة والتناسب، وحل تدريبات الوحدة الثانية.');save();p.wait_for_selector('.sheet .signs')
  # A report of a usual length is one sheet, and its signature lines are never alone on another one.
- p.locator('nav button',has_text='الطلاب').click();click('نور أحمد علي');click('تقرير');p.fill('dialog [name=plan]','مراجعة الوحدة الأولى.');save();p.wait_for_selector('.sheet .signs')
- assert sheets('report')==[(595,842)] and p.locator('.figures > div').count()==3
+ p.locator('nav button',has_text='الطلاب').click();click('نور أحمد علي');report()
+ assert sheets('report')==[(595,842)] and p.locator('.figures strong,.figures b').all_inner_texts()==['7 من 8','78٪','3 من 4']
+ assert p.locator('.examRow').count()==4 and p.locator('.sheet tbody tr').count()==3
+ # A fall is told in words, and a mark reads the same from both sides.
+ assert 'آخر درجة أقل من اللي قبلها بـ 15 نقطة مئوية' in p.inner_text('.sheet') and '15 من 20' in p.inner_text('.sheet')
  # The head of the page follows what the teacher types and the colour that is picked, before saving.
  p.locator('nav button').last.click();click('الإعدادات');click('بيانات المدرّس')
  p.fill('dialog [name=name]','أ. سارة كمال');p.fill('dialog [name=color]','#0f766e')
@@ -214,5 +233,27 @@ with sync_playwright() as pp:
  assert p.evaluate("getComputedStyle(document.querySelector('#paperPreview .spine')).backgroundColor")=='rgb(15, 118, 110)'
  save();open_exam('شهر أكتوبر');click('الأسئلة');click('كتاب')
  assert pages('own-colour')==1 and p.evaluate("getComputedStyle(document.querySelector('.leaf .badge')).backgroundColor")=='rgb(15, 118, 110)'
+ # On a phone every family gets a file of its own. It says what the report on the screen says, with no money and no private notes.
+ p.evaluate("""()=>{const rows=JSON.parse(localStorage.demo);rows.filter(r=>r.t==='student').forEach(r=>{r.note='كلام خاص بالمدرّس'});localStorage.main=JSON.stringify(rows)}""")
+ p.add_init_script("""window.Device={read:s=>localStorage[s]||'[]',save:()=>true,visits:()=>{},supportsBio:()=>false,offlineVoice:()=>false,googleAccount:()=>'',reports:data=>{window.files=data}}""")
+ p.reload();p.wait_for_selector('nav')
+ def files(tools,button,plan):
+  p.evaluate('window.files=null');p.locator('nav button').last.click();click(tools);p.locator('dialog[open] button',has_text='تالتة إعدادي').first.click()
+  click(button);p.fill('dialog [name=from]','2026-10-01');p.fill('dialog [name=to]','2026-10-31');p.fill('dialog [name=plan]',plan);save();p.wait_for_function('window.files')
+  return json.loads(p.evaluate('window.files'))
+ made=files('تقارير وكارنيهات','تقارير PDF منفصلة','مراجعة النسبة والتناسب، وحل تدريبات الوحدة الثانية.')
+ assert sorted(x['code'] for x in made['students'])==sorted(set(x['code'] for x in made['students'])) and len(made['students'])==12
+ assert made['dir']=='rtl' and made['teacher']=='أ. سارة كمال' and made['tones']['k']=='#0f766e',made
+ assert not re.search('ج\\.م|رصيد|مستحق|كلام خاص|0101',json.dumps(made,ensure_ascii=False)),made
+ one=next(x for x in made['students'] if x['name']=='نور أحمد علي')
+ p.locator('nav button',has_text='الطلاب').click();click('نور أحمد علي');report()
+ page=' '.join(p.inner_text('.sheet').split());told=[one['name'],one['group'],one['change'],one['plan']]+one['spell'].split(' • ')+[str(x) for row in one['figures']+one['exams'] for x in row[:3]]+[x for row in one['lessons'] for x in row]
+ assert one['change'] and len(one['exams'])==4 and len(one['lessons'])==3 and not [x for x in told if ' '.join(x.split()) not in page],([x for x in told if ' '.join(x.split()) not in page],page)
+ p.locator('nav button').last.click();click('الإعدادات');click('المظهر واللغة');p.select_option('dialog [name=language]','en');save()
+ made=files('Reports and ID cards','Separate PDF reports','Read unit one.')
+ assert made['dir']=='ltr' and not re.search('[\u0600-\u06ff]',json.dumps([made[k] for k in ('title','exams','lessons','columns','plan','signs')]+[[x['spell'],x['figures'],x['change'],x['plan']] for x in made['students']],ensure_ascii=False)),made
+ # On a narrow phone a wide table slides, and the page stays in its place.
+ p.locator('nav button',has_text='Students').click();click('نور أحمد علي');report('Report');p.set_viewport_size({'width':320,'height':700})
+ assert p.evaluate("[document.documentElement.scrollWidth<=innerWidth,document.querySelector('.sliding').scrollWidth>document.querySelector('.sliding').clientWidth]")==[True,True]
  assert not errors,errors
- print('PASS printed exams in 3 designs and 2 languages, versions, columns, answer sheet read from a photo of the page, cards, certificates, receipt copies, report, own colour')
+ print('PASS printed exams in 3 designs and 2 languages, versions, columns, answer sheet read from a photo of the page, cards, certificates, receipt copies, report, a file for each family, own colour')

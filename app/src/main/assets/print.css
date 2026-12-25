@@ -897,6 +897,11 @@
 .sheet table {
   margin: 0.8em 0;
 }
+@media screen {
+  .sliding {
+    overflow-x: auto;
+  }
+}
 .sheet th {
   background: var(--k);
   color: white;
@@ -1228,7 +1233,7 @@ html[dir='ltr'] .sheet .face b {
 }
 .examRow {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 5em;
+  grid-template-columns: 1.4fr 1fr 6em;
   grid-gap: 0.8em;
   align-items: center;
   padding: 0.35em 0;

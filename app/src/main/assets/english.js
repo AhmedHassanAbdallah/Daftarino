@@ -1317,8 +1317,9 @@ const lines = `اليوم|Today
 التأخير {}|Late {}
 المشاركة {}|Participation {}
 واجبات مسلّمة {} من {}|Homework handed in {} of {}
-التغير عن السابق|Change since the last one
-{} نقطة مئوية|{} points
+آخر درجة أعلى من اللي قبلها بـ {}|Last mark {} above the one before
+آخر درجة أقل من اللي قبلها بـ {}|Last mark {} below the one before
+آخر درجة زي اللي قبلها|Last mark equal to the one before
 محتاجين متابعة|To follow up
 التطبيق بيراجع الغياب والتأخير والواجبات والدرجات، والقرار ليك.|The app checks absence, lateness, homework and marks. The decision is yours.
 تمت المتابعة|Followed up
@@ -1390,6 +1391,10 @@ const lines = `اليوم|Today
 مفيش حصص في الفترة|No lessons in this period
 توقيع ولي الأمر|Signature of the parent
 توقيع المدرّس|Signature of the teacher
+الدروس|Lessons
+المكتسب|Earned
+نقطة قوة|Strong point
+واجبات مسلّمة|Handed in
 مراجعة الدروس المحددة وإعادة حل التدريبات.|Review the lessons listed and solve the exercises again.
 الرصيد المستحق الآن|Balance due now
 لا توجد مبالغ مستحقة|Nothing is due
@@ -1749,6 +1754,7 @@ function sentence(text) {
     .join(' • ')
     .replace(/[ \u00a0]ج\.م/g, '\u00a0EGP')
     .replace(/ج\.م/g, 'EGP')
+    .replace(/٪/g, '%')
 }
 export function translated(value) {
   if (!arabic.test(value)) return value

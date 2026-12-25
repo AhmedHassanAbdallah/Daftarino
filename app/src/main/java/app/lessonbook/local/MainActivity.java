@@ -618,8 +618,7 @@ public class MainActivity extends Activity {
         worker.execute(
             () -> {
               try (OutputStream out = getContentResolver().openOutputStream(dest, "wt")) {
-                JSONObject obj = new JSONObject(json);
-                new Reports(this, obj).archive(obj.getJSONArray("students"), out);
+                new Reports(this, new JSONObject(json)).archive(out);
                 toast("تم حفظ التقارير الفردية");
               } catch (Exception e) {
                 toast("تعذر إكمال التقارير، أعد التصدير");
